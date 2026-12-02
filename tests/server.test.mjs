@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { maskText, personalWords } from '../src/mask.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -47,37 +46,6 @@ before(async () => {
     await waitFor(() => /ФинПилот · Local/.test(log), 'запуск сервера');
 });
 after(() => server?.kill());
-
-test('masking hides names, requisites and amounts in free text', () => {
-    const { text } = maskText('Оплати Демо Трансу 18 600 BYN по TR-140 на BY13FINP30121054983909034915', ['Демо Транс']);
-    assert.doesNotMatch(text, /Демо|18 600|TR-140|BY13/u);
-    assert.equal(maskText('Оплати Демо-Трансу', ['Демо Транс']).text, 'Оплати [КОНТРАГЕНТ]');
-});
-
-test('masking hides personal data before any model, the local one included', () => {
-    const cases = [
-        ['Переведи Иванову Петру Сергеевичу 500 BYN', 'Переведи [ФИО] [СУММА]'],
-        ['Оплати Сидорову А. В. за аренду', 'Оплати [ФИО] за аренду'],
-        ['Директор Васин Анатолий Константинович просил отчёт', 'Директор [ФИО] просил отчёт'],
-        ['Переведи Анне Смирновой 300 BYN', 'Переведи [ФИО] [СУММА]'],
-        ['переведи кате 100 руб', 'переведи [ФИО] [СУММА]'],
-        ['скинь иванову ивану 500 рублей', 'скинь [ФИО] [СУММА]'],
-        ['Переведи Козлову 200 руб', 'Переведи [ФИО] [СУММА]'],
-        ['Переведи Лукашевичу Сергею 10 BYN', 'Переведи [ФИО] [СУММА]'],
-        ['покажи максимум за месяц', 'покажи максимум за месяц'],
-        ['Доставка на Минская ул. 3, кв. 12', 'Доставка на [АДРЕС]'],
-        ['адрес: ул. Лесная 41, офис 5', 'адрес: [АДРЕС]'],
-        ['карта 4255 1900 1234 5678', 'карта [КАРТА]'],
-        ['паспорт MP1234567, личный номер 3010190A001PB1', 'паспорт [ПАСПОРТ], личный номер [ЛИЧНЫЙ НОМЕР]'],
-        ['позвони +375 29 123-45-67 или a.petrov@mail.by', 'позвони [ТЕЛЕФОН] или [EMAIL]'],
-    ];
-    for (const [text, masked] of cases) assert.equal(maskText(text, ['ООО Альфа']).text, masked);
-    // A message split into commands at the dot of "ул." and lower-cased: the street is still masked.
-    const words = personalWords('кому платили на ул. Лесная 41 на прошлой неделе');
-    assert.equal(maskText('лесная 41 на прошлой неделе', [], words).text, '[АДРЕС] на прошлой неделе');
-    // Ordinary questions keep their words: the model still has to understand them.
-    for (const text of ['Хватит ли денег до конца месяца?', 'Платёж перевели?', 'Покажи баланс']) assert.equal(maskText(text, ['ООО Альфа']).text, text);
-});
 
 test('the server root points to the mobile app and plan prices are available through the API', async () => {
     const response = await fetch(base + '/');

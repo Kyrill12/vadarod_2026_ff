@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, KeyboardAvoidingView, Linking, Platform, P
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, apiUrl, hosted, post } from './src/api';
 import { BillSheet, NewAccountSheet, TransferSheet } from './src/AccountForms';
+import AiJournalSheet from './src/AiJournalSheet';
 import ClientSheet from './src/ClientSheet';
 import ConfirmSheet from './src/ConfirmSheet';
 import GuideSheet, { guideSeen, markGuideSeen } from './src/GuideSheet';
@@ -144,7 +145,7 @@ function Main() {
         say('user', message);
         const waiting = say('assistant', 'Готовлю ответ…');
         try {
-            const { reply, order, card, lead, results, tariff, conversationId: updatedId } = await post('/api/chat', {
+            const { reply, order, card, lead, results, tariff, ai, conversationId: updatedId } = await post('/api/chat', {
                 message, accountId: data.accountId, conversationId: conversationId.current,
             });
             if (updatedId) conversationId.current = updatedId;
@@ -155,6 +156,7 @@ function Main() {
                     order: result.order, card: result.card,
                 }));
                 if (lead) answers.unshift({ id: waiting, sender: 'assistant', text: lead });
+                answers[0].ai = ai;
                 setMessages((list) => list.flatMap((item) => item.id === waiting ? answers : [item]));
                 if (voice && results.some((result) => result.order)) {
                     return [lead, ...results.map((result) => result.order
@@ -164,7 +166,7 @@ function Main() {
                 }
                 return reply;
             }
-            patchMessage(waiting, { text: card?.lead ?? reply, order, card });
+            patchMessage(waiting, { text: card?.lead ?? reply, order, card, ai });
             if (voice && order) {
                 const amount = formatMoney(order.amount_minor).replace('BYN', 'белорусских рублей');
                 return `Подготовлен черновик. Получатель: ${order.counterparty_name}. Сумма: ${amount}. Проверьте и подтвердите после остановки.`;
@@ -389,6 +391,7 @@ function Main() {
                         pending={pending || data.accountId !== accountId} onSend={send} onOrderAction={orderAction}
                         onOpen={(target) => {
                             if (target === 'plans') return openPlans();
+                            if (target === 'ai') return setSheet('ai');
                             setTab('calendar');
                             setRecurringOpen(true);
                         }} onPlans={() => openPlans()} />
@@ -420,6 +423,7 @@ function Main() {
                 </Pressable>
             </View>
             {data && sheet === 'guide' ? <GuideSheet onClose={closeGuide} onAsk={(question) => { closeGuide(); send(question); }} /> : null}
+            {sheet === 'ai' ? <AiJournalSheet onClose={() => setSheet(null)} /> : null}
             {data && sheet === 'client' ? <ClientSheet current={data.company.id} onChoose={chooseClient} onClose={() => setSheet(null)} /> : null}
             {data && sheet === 'account' ? <NewAccountSheet accountId={data.accountId} onClose={() => setSheet(null)} onDone={accountOpened} onPlans={() => openPlans()} /> : null}
             {data?.tariff && sheet === 'plans' ? <PlansSheet tariff={data.tariff} reason={planReason} onClose={() => setSheet(null)} onChanged={planChanged} /> : null}

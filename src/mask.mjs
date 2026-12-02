@@ -27,6 +27,8 @@ const firstNames = ('Александр Алексей Андрей Антон �
 const firstName = `(?:${firstNames.map((name) => /[ая]$/u.test(name) ? `${name.slice(0, -1)}(?:а|я|ы|и|е|у|ю|ой|ей|ою|ею)`
     : /[йь]$/u.test(name) ? `${name.slice(0, -1)}(?:й|ь|я|ю|ем|е)` : `${name}(?:а|у|ом|ем|ём|е|ы)?`).join('|')})`;
 const anySurname = `\\p{L}+${surnameEnd}`;
+// The verbs of a payment: the word next to one of them is who gets the money.
+const paymentVerb = '(?:переведи|отправь|оплати|заплати|скинь|кинь|закинь|перечисли)(?:те)?';
 // Personal data first, before the names of the client and its counterparties: a person is masked as a person.
 const personal = [
     rule('[КАРТА]', '<\\d{4}(?:[\\s-]?\\d{4}){3}>'),
@@ -38,16 +40,18 @@ const personal = [
     rule('[АДРЕС]', `(?:${word}\\s+)?<(?:[Уу]л|[Уу]лица|[Пп]р-т|[Пп]роспект|[Пп]ер|[Пп]ереулок|[Бб]-р|[Бб]ульвар|[Пп]л|[Пп]лощадь|[Шш]оссе|[Тт]ракт)`
         + `(?:\\.\\s*|\\s+)(?:${word}(?:\\s+\\d+\\p{L}?>)?|\\d+\\p{L}?>)`
         + '(?:[\\s,]+(?:(?:д|дом|кв|квартира|оф|офис|пом|корп)\\.?\\s*)?\\d+\\p{L}?>)*'),
-    // A full name with the patronymic, a surname with initials, a surname and a first name.
     // A full name with the patronymic: "Васин Анатолий Константинович", "Ивану Петровичу".
-    // A word in front is a first name unless it is the payment verb: "Переведи Лукашевичу Сергею" keeps "Переведи".
-    rule('[ФИО]', `<(?:(?:${surname}|${firstName})\\s+)?(?:${surname}|${firstName}|(?!(?:Переведи|Отправь|Оплати|Заплати|Перечисли|Скинь|Кинь)\\s)${word})\\s+${patronymic}>`, 'gu'),
-    rule('[ФИО]', `<${firstName}\\s+(?:${anySurname}|${word})>|<${anySurname}\\s+${firstName}>`, 'giu'),
+    // A word in front is a first name unless it ends like a command: "Переведи Лукашевичу Сергею", "Покажи Основной счёт" keep their verbs.
+    rule('[ФИО]', `<(?:(?:${surname}|${firstName})\\s+)?(?:${surname}|${firstName}|(?!\\p{L}+[иь]\\s)${word})\\s+${patronymic}>`, 'gu'),
+    rule('[ФИО]', `<${firstName}\\s+${anySurname}>|<${anySurname}\\s+${firstName}>`, 'giu'),
+    rule('[ФИО]', `<${firstName}\\s+${word}>`),
     rule('[ФИО]', `<${firstName}>`, 'giu'),
     rule('[ФИО]', `<${word}\\s+\\p{Lu}\\.\\s?(?:\\p{Lu}\\.)?|<\\p{Lu}\\.\\s?(?:\\p{Lu}\\.\\s?)?${word}>`),
     rule('[ФИО]', `<${surname}\\s+${word}>`),
     // A capitalised surname alone inside a sentence: "Переведи Козлову 200 руб".
     ['[ФИО]', new RegExp(`(?<=[\\p{L},]\\s+)${surname}${end}`, 'gu')],
+    // A surname in any case next to a payment verb: "переведи козлову", "Козлову переведи".
+    ['[ФИО]', new RegExp(`(?<=${start}${paymentVerb}\\s+)${anySurname}${end}|^${anySurname}(?=\\s+${paymentVerb}${end})`, 'giu')],
 ];
 const rules = [
     // Account numbers: Belarusian IBAN, with or without spaces.
@@ -113,6 +117,13 @@ export function maskText(text, names = [], sensitive = new Map()) {
             return label ? hide(label, token) : token;
         });
     }
+    // A one-word name of four to six letters is hidden in any case form: "заплати астре", "бете", "альфе".
+    const single = names.filter(Boolean).map((name) => name.replace(new RegExp(`^${legalForm}\\s+`, 'u'), '').replace(/[«»"]/gu, '').trim())
+        .filter((name) => /^\p{L}{4,6}$/u.test(name)).map((name) => name.toLowerCase().replace(/[аяоеиы]$/u, ''));
+    if (single.length) {
+        const forms = new RegExp(`${start}(?:${[...new Set(single)].join('|')})(?:а|я|ы|и|е|у|ю|ой|ей|ою|о)?${end}`, 'giu');
+        result = result.replace(forms, (word) => hide('[КОНТРАГЕНТ]', word));
+    }
     result = result.replace(/\p{L}{5,}/gu, (word) => known.some((stem) => word.toLowerCase().startsWith(stem)) ? hide('[КОНТРАГЕНТ]', word) : word);
     // Short words of a name ("Демо" in "Демо Транс") are too common to hide alone, but next to the rest of the name they are part of it.
     const short = new Set(names.filter(Boolean).flatMap((name) => name.replace(/[«»"]/gu, ' ').split(/[^\p{L}]+/u))
@@ -127,6 +138,10 @@ export function maskText(text, names = [], sensitive = new Map()) {
         changed = next !== result;
         result = next;
     }
+    // After a payment verb, a capitalised word that is not a company already hidden is a person, with a name off the list too:
+    // "Переведи Ангелине 100 руб".
+    result = result.replace(new RegExp(`(?<=${start}${paymentVerb}\\s+)(?!${legalForm}${end})\\p{Lu}\\p{Ll}+${end}`, 'giu'),
+        (match) => /^\p{Lu}/u.test(match) ? hide('[ФИО]', match) : match);
     for (const [label, pattern] of rules) result = result.replace(pattern, (match) => hide(label, match));
     // Pieces of one name or one address next to each other read as one: "[КОНТРАГЕНТ] [КОНТРАГЕНТ]" from a two-word name.
     const mergeable = ['[КОНТРАГЕНТ]', '[ФИО]', '[АДРЕС]'];

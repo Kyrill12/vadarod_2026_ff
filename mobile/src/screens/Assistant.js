@@ -2,6 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { requireOptionalNativeModule } from 'expo';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import AiSeen from '../AiSeen';
 import ChatCard from '../ChatCard';
 import { OrderCard } from '../ui';
 import { glass, themed, useColors } from '../theme';
@@ -57,6 +58,7 @@ export default function Assistant({ account, messages, orders, tariff, pending, 
                         <View style={[styles.bubble, message.sender === 'user' ? styles.user : styles.bot]}>
                             <Text style={message.sender === 'user' ? styles.userText : styles.botText}>{message.text}</Text>
                         </View>
+                        {message.ai?.length ? <AiSeen requests={message.ai} onJournal={() => onOpen('ai')} /> : null}
                         {message.card ? <ChatCard card={message.card} onPrompt={submit} onOpen={onOpen} /> : null}
                         {/* The card follows the payment's current status: it may have been confirmed or declined elsewhere since. */}
                         {message.order ? <OrderCard order={orders?.find(({ id }) => id === message.order.id) ?? message.order} onAction={onOrderAction} /> : null}

@@ -261,6 +261,7 @@ const server = createServer(async (request, response) => {
             }
             const id = conversationId === undefined ? undefined
                 : typeof conversationId === 'string' && /^[a-f\d-]{36}$/u.test(conversationId) ? conversationId : randomUUID();
+            const since = new Date().toISOString();
             const answer = await orchestratorAgent.answer(apiFor(accountId).client, accountId, message.trim(), audit, tariffs.plan(), {
                 conversationId: id,
                 decorate(data) {
@@ -269,7 +270,10 @@ const server = createServer(async (request, response) => {
                 },
             });
             const { clarification, ...result } = answer;
-            send(response, 200, { ...result, conversationId: id, tariff: tariffs.status() });
+            // What the model got for this message, as the audit recorded it: the app shows it under the answer.
+            const ai = audit.list(20).filter((entry) => entry.type === 'ai_request' && entry.at >= since).reverse()
+                .map(({ provider, purpose, text, masked, left_server }) => ({ provider, purpose, text, masked, left_server }));
+            send(response, 200, { ...result, ai, conversationId: id, tariff: tariffs.status() });
         } else if (request.method === 'GET' && pathname === '/api/report') {
             // Statement export, a Pro and Max feature: CSV that Excel opens as is.
             tariffs.checkReports();
