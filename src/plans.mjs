@@ -101,7 +101,7 @@ export function createPlans(file, bank) {
 
     function status() {
         const { state, week, plan } = current();
-        const accounts = bank.snapshot('acc_main').accounts.length;
+        const accounts = bank.accountCount();
         return {
             plan, plans, trial: trialOf(state, plan), used: state.used, limit: plan.weekly_requests, remaining: Math.max(0, plan.weekly_requests - state.used),
             week_start: week.start, resets_on: week.resets_on, accounts: { count: accounts, limit: plan.accounts },

@@ -3,6 +3,7 @@ import { faults } from './faults.mjs';
 
 // Mock bank API: fixed endpoints under /bank/v1 over the synthetic database, one error format, demo faults.
 // The agent reaches bank data only through this API; a real bank would replace the handlers, not the agent.
+// One API per client: bank is the scope of one company (openBank().forCompany), as a bank session is.
 const codes = { 400: 'VALIDATION_ERROR', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT', 500: 'INTERNAL_ERROR' };
 const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
@@ -53,7 +54,7 @@ export function createBankApi(bank) {
 
     const routes = [
         ['GET', /^\/profile$/, () => bank.company],
-        ['GET', /^\/accounts$/, () => list(snapshot('acc_main').accounts)],
+        ['GET', /^\/accounts$/, () => list(bank.accounts())],
         ['POST', /^\/accounts$/, (_, __, body) => [201, bank.openAccount(body ?? {})]],
         ['GET', /^\/accounts\/(?<id>[\w-]+)\/transactions\/(?<transaction>[\w-]+)$/, ({ id, transaction }) => bank.transaction(id, transaction)],
         ['POST', /^\/accounts\/(?<id>[\w-]+)\/obligations$/, ({ id }, _, body) => [201, bank.addBill(id, body ?? {})]],
@@ -66,7 +67,7 @@ export function createBankApi(bank) {
         ['GET', /^\/accounts\/(?<id>[\w-]+)\/obligations$/, ({ id }) => list(snapshot(id).bills)],
         ['GET', /^\/accounts\/(?<id>[\w-]+)\/receivables$/, ({ id }) => list(snapshot(id).receivables)],
         ['GET', /^\/accounts\/(?<id>[\w-]+)\/payments$/, ({ id }) => list(snapshot(id).orders)],
-        ['GET', /^\/counterparties$/, () => list(snapshot('acc_main').payees)],
+        ['GET', /^\/counterparties$/, () => list(bank.payees())],
         // Resolves an account number to a payee; an unknown number needs the payee's name and is saved for next time.
         ['POST', /^\/counterparties$/, (_, __, body) => bank.payee(body ?? {})],
         // Risk check without side effects: duplicates, first payment to a payee, insufficient funds.

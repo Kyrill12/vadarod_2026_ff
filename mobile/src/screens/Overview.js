@@ -7,7 +7,6 @@ import { glass, themed, useColors } from '../theme';
 import { Card, Empty, TransactionRow } from '../ui';
 import UpcomingPayments, { DemoClock } from '../UpcomingPayments';
 import CashForecast from '../CashForecast';
-import TelegramCard from '../TelegramCard';
 
 // Mirrors financeAgent.freeFunds on the server: everything due this month, expected receipts kept apart.
 function freeFunds(data, account) {
@@ -81,7 +80,6 @@ export default function Overview({ data, account, onOpen, onOperation, onSheet, 
             <TaxPot bills={data.bills} balance={balance} onAdd={() => onSheet('bill')} />
             <CashForecast forecast={data.forecast} />
 
-            <TelegramCard />
 
             {autopay ? <UpcomingPayments autopay={autopay} onApprove={onApprove} onCancel={onCancelAutopay} /> : null}
 

@@ -28,6 +28,19 @@ export function chatProviders() {
     return providers;
 }
 
+// Ollama unloads an idle model after five minutes, and loading it again takes about ten seconds:
+// the server loads the local model at start and keeps it in memory with a request every four minutes.
+// An empty prompt to Ollama's own /api/generate only loads the model; another local server answers 404, which is ignored.
+export function keepLocalModelWarm() {
+    const local = chatProviders().find((provider) => provider.local);
+    if (!local) return;
+    const ping = () => fetch(new URL('/api/generate', local.endpoint), { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60_000),
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: local.model, keep_alive: '10m' }) })
+        .catch(() => { /* the model server is not up yet: the next ping tries again */ });
+    ping();
+    setInterval(ping, 4 * 60_000).unref();
+}
+
 export function voiceProvider() {
     const modern = process.env.FINPILOT_LOCAL_VOICE_URL;
     const endpoint = modern ? localEndpoint(modern, '/audio/transcriptions')

@@ -1,6 +1,6 @@
 # Mock-API банка ФинПилота
 
-Синтетический банк для демо. Все эндпоинты под `http://127.0.0.1:4173/bank/v1`, ответы в JSON, суммы в копейках BYN (`*_minor`). Данные — снимок `banking-fixtures/banking.sqlite`. Агент получает банковские данные только через этот API. Чтобы подключить демо-банк организаторов, нужно заменить обработчики в `src/bank-api.mjs`, агента менять не нужно.
+Банк для демо на данных организаторов. Все эндпоинты под `http://127.0.0.1:4173/bank/v1`, ответы в JSON, суммы в копейках BYN (`*_minor`). Данные — `data/organizers.sqlite`, клиент выбирается параметром `?client=` (ID организаторов, например `2000000030`), по умолчанию первый клиент. Агент получает банковские данные только через этот API. Чтобы подключить демо-банк организаторов, нужно заменить обработчики в `src/bank-api.mjs`, агента менять не нужно.
 
 ## Эндпоинты
 
@@ -27,10 +27,10 @@
 Списки возвращаются как `{ "items": [...], "count": N }`. Выписка дополнительно возвращает применённые `filters` и `source`.
 
 ```json
-GET /bank/v1/accounts/acc_main/transactions?counterparty_id=cp_landlord&direction=out
-{ "items": [{ "id": "txn_f09", "booking_date": "2026-10-05", "amount_minor": -9500000,
-  "counterparty_name": "Демо Аренда", "description": "Аренда за октябрь", "document_ref": "RENT-10", "status": "booked" }, ...],
-  "count": 2, "filters": { "counterparty_id": "cp_landlord", "direction": "out", ... }, "source": "bank_transactions" }
+GET /bank/v1/accounts/acc_2000000030_1/transactions?counterparty_id=cp_2000000030_cp007&direction=out
+{ "items": [{ "id": "txn_doc_20095204", "booking_date": "2026-11-12", "amount_minor": -1450000,
+  "counterparty_name": "ООО АСТРА", "description": "Оплата по договору № 101 от 01.11.2026 за химреактивы", "document_ref": "2026124", "status": "booked" }],
+  "count": 1, "filters": { "counterparty_id": "cp_2000000030_cp007", "direction": "out", ... }, "source": "bank_transactions" }
 ```
 
 ## Ошибки

@@ -47,9 +47,6 @@ export default function ConfirmSheet({ order, accountId, executeOn = null, itemI
     const [pin, setPin] = useState('');
     const [pinRepeat, setPinRepeat] = useState('');
     const [sms, setSms] = useState(null);
-    // The bot the code goes to when a Telegram chat is linked; null means the demo SMS.
-    const [telegramBot, setTelegramBot] = useState(null);
-    const [codeVia, setCodeVia] = useState('sms');
     const [code, setCode] = useState('');
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -57,12 +54,6 @@ export default function ConfirmSheet({ order, accountId, executeOn = null, itemI
     const loadChallenge = useCallback(async () => {
         setChallenge(await post(`/api/orders/${order.id}/challenge`, { accountId, ...(executeOn && { executeOn }) }));
     }, [accountId, executeOn, order.id]);
-
-    useEffect(() => {
-        let active = true;
-        api('/api/telegram').then((status) => active && status.linked && setTelegramBot(status.bot)).catch(() => {});
-        return () => { active = false; };
-    }, []);
 
     useEffect(() => {
         let active = true;
@@ -145,22 +136,12 @@ export default function ConfirmSheet({ order, accountId, executeOn = null, itemI
         await signAndConfirm(pin);
     });
 
-    const requestSms = (via = 'sms') => run(async () => {
-        const result = await post(`/api/orders/${order.id}/sms`, { ...scope, via });
+    const requestSms = () => run(async () => {
+        const result = await post(`/api/orders/${order.id}/sms`, scope);
         setSms(result.sms ?? null);
-        setCodeVia(result.channel === 'telegram' ? 'telegram' : 'sms');
         setCode('');
         setStep('sms');
     });
-
-    // A code the bot already sent by the "Прислать код" button: only enter it here.
-    const enterTelegramCode = () => {
-        setSms(null);
-        setCodeVia('telegram');
-        setCode('');
-        setError(null);
-        setStep('sms');
-    };
 
     const confirmSms = () => run(async () => {
         onDone(await finish({ method: 'sms', code }));
@@ -214,17 +195,9 @@ export default function ConfirmSheet({ order, accountId, executeOn = null, itemI
                                         <Text style={styles.hint}>Ключ подписи создаётся на этом телефоне и защищается вашим PIN.</Text>
                                     </>
                                 ) : null}
-                                {!signing ? <Text style={styles.hint}>{telegramBot
-                                    ? `Для подтверждения используйте одноразовый код: по SMS или в Telegram от @${telegramBot}.`
-                                    : 'Для подтверждения используйте код из SMS.'}</Text> : null}
+                                {!signing ? <Text style={styles.hint}>Для подтверждения используйте код из SMS.</Text> : null}
                                 <Button title="Получить код по SMS" kind={signing ? 'secondary' : 'primary'}
-                                    onPress={() => requestSms('sms')} disabled={busy} />
-                                {telegramBot ? (
-                                    <Button title="Получить код в Telegram" kind="secondary" onPress={() => requestSms('telegram')} disabled={busy} />
-                                ) : null}
-                                {telegramBot && !executeOn ? (
-                                    <Button title="Код уже пришёл в Telegram" kind="secondary" onPress={enterTelegramCode} disabled={busy} />
-                                ) : null}
+                                    onPress={requestSms} disabled={busy} />
                             </>
                         ) : null}
 
@@ -243,12 +216,9 @@ export default function ConfirmSheet({ order, accountId, executeOn = null, itemI
                         {step === 'sms' || step === 'bind' ? (
                             <>
                                 {sms ? <IncomingSms sms={sms} /> : null}
-                                {step === 'sms' && codeVia === 'telegram' ? (
-                                    <Text style={styles.hint}>Код отправлен в Telegram{telegramBot ? ` от @${telegramBot}` : ''}. Сам Telegram платёж не проводит: он пройдёт после ввода кода здесь.</Text>
-                                ) : null}
                                 <Text style={styles.label}>{step === 'bind'
                                     ? `Привязка «${signing.deviceName}» к подписи платежей: введите код из SMS`
-                                    : codeVia === 'telegram' ? 'Введите код из Telegram' : 'Введите код из SMS'}</Text>
+                                    : 'Введите код из SMS'}</Text>
                                 <DigitsInput value={code} onChange={setCode} onSubmit={step === 'bind' ? bind : confirmSms} />
                                 <Button title={step === 'bind' ? 'Привязать и подписать' : 'Подтвердить платёж'}
                                     onPress={step === 'bind' ? bind : confirmSms} disabled={code.length !== 6 || busy} />

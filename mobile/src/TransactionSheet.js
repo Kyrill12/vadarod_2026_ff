@@ -48,8 +48,7 @@ export default function TransactionSheet({ entry, accountId, onClose }) {
                     {details.receipt ? <Detail label="Ожидалось" value={`${details.receipt.document_ref}, ${dateLabel(details.receipt.expected_date)}`} /> : null}
                     {details.order ? <Detail label="Поручение" value={`${orderStatuses[details.order.status]}, создано ${time(details.order.created_at)}`} /> : null}
                     {details.confirmation ? (
-                        <Detail label="Подтверждение" value={`${details.confirmation.channel === 'telegram' ? 'Код из Telegram'
-                            : methods[details.confirmation.method] ?? details.confirmation.method}, ${time(details.confirmation.at)}`} />
+                        <Detail label="Подтверждение" value={`${methods[details.confirmation.method] ?? details.confirmation.method}, ${time(details.confirmation.at)}`} />
                     ) : null}
                     {details.booked_at ? <Detail label="Проведена банком" value={time(details.booked_at)} /> : null}
                     <Detail label="Референс банка" value={details.bank_reference} selectable />

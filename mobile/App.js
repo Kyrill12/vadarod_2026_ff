@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, KeyboardAvoidingView, Linking, Platform, P
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, apiUrl, hosted, post } from './src/api';
 import { BillSheet, NewAccountSheet, TransferSheet } from './src/AccountForms';
+import ClientSheet from './src/ClientSheet';
 import ConfirmSheet from './src/ConfirmSheet';
 import GuideSheet, { guideSeen, markGuideSeen } from './src/GuideSheet';
 import HostedAccess from './src/HostedAccess';
@@ -45,7 +46,8 @@ function Main() {
     const theme = useThemeToggle();
     const insets = useSafeAreaInsets();
     const [tab, setTab] = useState('overview');
-    const [accountId, setAccountId] = useState('acc_main');
+    // null until the server names the first client's first account.
+    const [accountId, setAccountId] = useState(null);
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
@@ -71,14 +73,16 @@ function Main() {
     const refresh = useCallback(async (id) => {
         requested.current = id;
         try {
+            const query = id ? `?account=${encodeURIComponent(id)}` : '';
             const [result, upcoming] = await Promise.all([
-                api(`/api/dashboard?account=${encodeURIComponent(id)}`),
-                api(`/api/autopay?account=${encodeURIComponent(id)}`).catch(() => null),
+                api(`/api/dashboard${query}`),
+                api(`/api/autopay${query}`).catch(() => null),
             ]);
             if (requested.current !== id) return;
             setData(result);
             setAutopay(upcoming);
             setError(null);
+            if (!id) setAccountId(result.accountId);
         } catch (problem) {
             if (requested.current === id) setError(problem.message);
         }
@@ -86,7 +90,7 @@ function Main() {
 
     useEffect(() => { refresh(accountId); }, [accountId, refresh]);
 
-    // Decisions made outside the app (a payment declined in Telegram, a document signed via the bank API) show up within seconds.
+    // Decisions made outside the app (a document signed via the bank API /api/v1) show up within seconds.
     useEffect(() => {
         const timer = setInterval(() => {
             if (AppState.currentState === 'active') refresh(accountId);
@@ -249,6 +253,15 @@ function Main() {
         await refresh(data.accountId);
     }
 
+    // Another client: its first account, a fresh chat and a fresh conversation context.
+    function chooseClient(client) {
+        setSheet(null);
+        if (client.id === data?.company.id) return;
+        conversationId.current = null;
+        setMessages([greeting, { id: `client-${client.id}`, sender: 'assistant', text: `Клиент: ${client.name}.` }]);
+        setAccountId(client.account_id);
+    }
+
     function chooseAccount(id) {
         if (id === accountId) return;
         setAccountId(id);
@@ -317,7 +330,11 @@ function Main() {
             <Backdrop />
             <View style={styles.header}>
                 <View style={styles.brand}>
-                    <Text style={styles.brandSub} numberOfLines={1}>{data ? `${data.company.name} · ${dateLabel(data.company.business_date)}` : 'Банк для бизнеса'}</Text>
+                    <Pressable onPress={() => data && setSheet('client')} accessibilityRole="button" accessibilityLabel="Выбрать клиента"
+                        style={({ pressed }) => [styles.clientPicker, pressed && { opacity: 0.6 }]}>
+                        <Text style={styles.brandSub} numberOfLines={1}>{data ? `${data.company.name} · ${dateLabel(data.company.business_date)}` : 'Банк для бизнеса'}</Text>
+                        {data ? <Feather name="chevron-down" size={14} color={colors.muted} /> : null}
+                    </Pressable>
                     <Text style={styles.brandName}>ФинПилот</Text>
                 </View>
                 <View style={styles.headerActions}>
@@ -403,7 +420,8 @@ function Main() {
                 </Pressable>
             </View>
             {data && sheet === 'guide' ? <GuideSheet onClose={closeGuide} onAsk={(question) => { closeGuide(); send(question); }} /> : null}
-            {data && sheet === 'account' ? <NewAccountSheet onClose={() => setSheet(null)} onDone={accountOpened} onPlans={() => openPlans()} /> : null}
+            {data && sheet === 'client' ? <ClientSheet current={data.company.id} onChoose={chooseClient} onClose={() => setSheet(null)} /> : null}
+            {data && sheet === 'account' ? <NewAccountSheet accountId={data.accountId} onClose={() => setSheet(null)} onDone={accountOpened} onPlans={() => openPlans()} /> : null}
             {data?.tariff && sheet === 'plans' ? <PlansSheet tariff={data.tariff} reason={planReason} onClose={() => setSheet(null)} onChanged={planChanged} /> : null}
             {data && account && sheet === 'transfer' ? (
                 <TransferSheet data={data} account={account} onClose={() => setSheet(null)} onDraft={transferDrafted} />
@@ -423,7 +441,8 @@ const useStyles = themed((colors) => ({
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
     brand: { flexShrink: 1 },
     brandName: { fontSize: 28, fontWeight: '800', color: colors.ink, letterSpacing: -0.9 },
-    brandSub: { fontSize: 13, fontWeight: '600', color: colors.muted },
+    brandSub: { fontSize: 13, fontWeight: '600', color: colors.muted, flexShrink: 1 },
+    clientPicker: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     planChip: { ...glassPill(colors), flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 36 },
     planDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.lime },
     planText: { fontSize: 12, color: colors.ink, fontWeight: '600' },

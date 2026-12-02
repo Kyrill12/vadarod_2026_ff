@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { BankError } from './bank.mjs';
 import { formatMoney } from '../public/money.js';
-import { hideName } from './mask.mjs';
 
 const codeLifetime = 5 * 60_000;
 const challengeLifetime = 5 * 60_000;
@@ -13,7 +12,7 @@ const demoPhone = '+375 (29) •••-••-17';
 const digest = (code) => createHash('sha256').update(code).digest();
 
 // FINPILOT_SMS_PREVIEW=0 keeps the code off the network: anyone who can reach the server (a shared Wi-Fi in LAN mode)
-// would otherwise read it from the response. The code is then only in the server terminal or in the linked Telegram chat.
+// would otherwise read it from the response. The code is then only in the server terminal.
 function sendSms(text) {
     console.log(`[SMS → ${demoPhone}] ${text}`);
     if (process.env.FINPILOT_SMS_PREVIEW === '0') {
@@ -55,12 +54,10 @@ export function createConfirmations(file) {
         writeFileSync(file, JSON.stringify(devices, null, 2));
     };
 
-    // channel 'telegram': the text is returned for the bot to deliver instead of an SMS.
-    function issueCode(key, text, executeOn = null, channel = 'sms') {
+    function issueCode(key, text, executeOn = null) {
         const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-        codes.set(key, { digest: digest(code), expires: Date.now() + codeLifetime, attempts: 0, executeOn, channel });
-        const expiresAt = new Date(Date.now() + codeLifetime).toISOString();
-        return channel === 'sms' ? { sms: sendSms(text(code)), expiresAt } : { channel, code, message: text(code), expiresAt };
+        codes.set(key, { digest: digest(code), expires: Date.now() + codeLifetime, attempts: 0, executeOn });
+        return { sms: sendSms(text(code)), expiresAt: new Date(Date.now() + codeLifetime).toISOString() };
     }
 
     function checkCode(key, code, executeOn = null) {
@@ -79,7 +76,6 @@ export function createConfirmations(file) {
             throw new BankError(left ? `Неверный код. Осталось попыток: ${left}.` : 'Неверный код. Попытки закончились, запросите новый код.', 403);
         }
         codes.delete(key);
-        return { channel: entry.channel };
     }
 
     function draftOnly(order) {
@@ -109,13 +105,9 @@ export function createConfirmations(file) {
         deviceStatus(deviceId) {
             return { status: devices[deviceId]?.status ?? 'unknown' };
         },
-        // The code for a payment, by SMS or, with channel 'telegram', as a message for the bot with the payee's name shortened.
-        sms(order, executeOn = null, channel = 'sms') {
+        sms(order, executeOn = null) {
             draftOnly(order);
             const what = executeOn ? `Автоплатёж ${dateText(executeOn)}: ${formatMoney(order.amount_minor)}` : `Платёж ${formatMoney(order.amount_minor)}`;
-            if (channel === 'telegram') {
-                return issueCode(`order:${order.id}`, () => `${what} получателю «${hideName(order.counterparty_name)}». Никому не сообщайте код.`, executeOn, channel);
-            }
             return issueCode(`order:${order.id}`, (code) => `ФинПилот: код ${code}. ${what} ` +
                 `получателю «${order.counterparty_name}». Никому не сообщайте код.`, executeOn);
         },

@@ -4,16 +4,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createBankApi } from '../src/bank-api.mjs';
 import { openBank } from '../src/bank.mjs';
 import { transcribe, voiceStatus } from '../src/voice.mjs';
 import { chatProviders } from '../src/chat-provider.mjs';
 
 process.env.FINPILOT_DB = join(mkdtempSync(join(tmpdir(), 'finpilot-chat-')), 'bank.sqlite');
+// The chat scenarios are written for the demo company of banking-fixtures, not for the organisers' clients the app starts with.
+process.env.FINPILOT_FIXTURE = fileURLToPath(new URL('../banking-fixtures/banking.sqlite', import.meta.url));
 process.env.FINPILOT_PRIVATE_DEMO = '1';
 delete process.env.FINPILOT_LOCAL_CHAT_URL;
 const { orchestratorAgent: chat } = await import('../src/agents.mjs');
-const { client } = createBankApi(openBank());
+const { client } = createBankApi(openBank().forCompany('co_furniture'));
 const ask = (message, conversationId = 'test', plan) => chat.answer(client, 'acc_main', message, null, plan, { conversationId });
 
 test('natural questions distinguish due bills and future spending from booked expenses', async () => {
@@ -422,7 +425,8 @@ test('local provider failure falls back to masked cloud text while voice stays l
         calls.push(url);
         const prompt = JSON.parse(options.body).messages.at(-1).content;
         assert.doesNotMatch(prompt, /Ритейл|SALE-1125|300\s*000/iu);
-        assert.match(prompt, /\[ДОКУМЕНТ\]/u);
+        // Numbered placeholders: the server puts the data back into the model's answer.
+        assert.match(prompt, /\[ДОКУМЕНТ_\d+\]/u);
         if (url.startsWith('http://127.0.0.1:11434')) return new Response(null, { status: 503 });
         return Response.json({ choices: [{ message: { content: '{"action":"clarify_read","slot":"document","query":""}' } }] });
     });
@@ -437,7 +441,7 @@ test('local provider failure falls back to masked cloud text while voice stays l
 test('weekly receivables, largest in the list and its delay stay linked', async () => {
     const bank = openBank();
     bank.setBusinessDate('2026-11-23');
-    const { client: datedClient } = createBankApi(bank);
+    const { client: datedClient } = createBankApi(bank.forCompany('co_furniture'));
     const askDated = (message) => chat.answer(datedClient, 'acc_main', message, null, null, { conversationId: 'receipts-week' });
     await askDated('Кто нам должен деньги?');
     assert.match((await askDated('Кто из них уже просрочил?')).reply, /просроч/iu);

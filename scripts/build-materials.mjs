@@ -1,5 +1,6 @@
 // Builds the materials listed in section 6 of the brief from the same data the app serves:
-// a fresh copy of banking-fixtures with the demo additions, read directly and through the mock bank API.
+// a fresh copy of data/organizers.sqlite (the organisers' clients, see scripts/import-organizers.mjs),
+// read directly and through the mock bank API. ОАО НЕФТЕХИМ is the client the API examples use.
 // Usage: node scripts/build-materials.mjs  →  docs/materials/
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = join(root, 'docs', 'materials');
 const work = mkdtempSync(join(tmpdir(), 'finpilot-materials-'));
-copyFileSync(join(root, 'banking-fixtures', 'banking.sqlite'), join(work, 'banking.sqlite'));
+copyFileSync(join(root, 'data', 'organizers.sqlite'), join(work, 'banking.sqlite'));
 process.env.FINPILOT_DB = join(work, 'banking.sqlite');
 
 const { openBank } = await import('../src/bank.mjs');
@@ -20,7 +21,10 @@ const { findRecurring } = await import('../src/recurring.mjs');
 const { formatMoney } = await import('../public/money.js');
 
 const bank = openBank();
-const api = createBankApi(bank);
+const scope = bank.forCompany('co_2000000030');
+const api = createBankApi(scope);
+const main = 'acc_2000000030_1';
+const profiles = new Map(bank.records('client').map((profile) => [`co_${profile.id}`, profile]));
 const db = new DatabaseSync(process.env.FINPILOT_DB, { readOnly: true });
 
 const categories = { sales: 'Продажи', rent: 'Аренда', payroll: 'Зарплата', supplies: 'Поставщики', logistics: 'Логистика',
@@ -36,11 +40,12 @@ const number = (value) => value ? value.replace(/(.{4})(?=.)/g, '$1 ') : '—';
 const cell = (value) => String(value ?? '—').replaceAll('|', '\\|');
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`,
     ...rows.map((row) => `| ${row.map(cell).join(' | ')} |`)].join('\n');
-const header = (title, lead) => `# ${title}\n\n${lead}\n\nВсе данные синтетические: компании, контрагенты, номера счетов (коды банков FINP и DEMO вымышленные) и операции. `
+const header = (title, lead) => `# ${title}\n\n${lead}\n\nДанные — синтетический набор организаторов хакатона (\`data/organizers\`) с исправленными ошибками; `
+    + `поступления, счета к оплате, налог и ожидаемые поступления дополнены нами (идентификаторы \`sup_…\`, см. README). `
     + `Суммы в белорусских рублях (BYN), дата снимка — ${day(bank.company.business_date)}. Файл собран скриптом \`scripts/build-materials.mjs\`.\n`;
 
-// The demo client first, then the rest.
-const companies = db.prepare('SELECT * FROM companies ORDER BY id = ? DESC, id').all(bank.company.id);
+// The example client first, then the rest.
+const companies = db.prepare('SELECT * FROM companies ORDER BY id = ? DESC, id').all(scope.company.id);
 const accountsOf = db.prepare(`SELECT a.*, b.booked_balance_minor, b.held_minor, b.available_balance_minor FROM accounts a
     JOIN account_balances b ON b.account_id = a.id WHERE a.company_id = ? ORDER BY a.opening_date, a.id`);
 const transactionsOf = db.prepare(`SELECT t.*, p.name AS counterparty_name FROM bank_transactions t LEFT JOIN counterparties p ON p.id = t.counterparty_id
@@ -59,7 +64,7 @@ const billsOf = db.prepare("SELECT document_ref, amount_minor - settled_minor AS
 
 // 1. Client profiles.
 function clients() {
-    const parts = [header('Синтетические профили клиентов', 'Клиенты банка — малый бизнес. У каждой компании свои счета и данные, между компаниями данные не пересекаются.')];
+    const parts = [header('Профили клиентов', 'Клиенты банка из набора организаторов: индивидуальные предприниматели и юридические лица. У каждого клиента свои счета и данные.')];
     for (const company of companies) {
         const accounts = accountsOf.all(company.id);
         const booked = accounts.flatMap((account) => transactionsOf.all(account.id)).filter(({ status }) => status === 'booked');
@@ -67,7 +72,9 @@ function clients() {
         const counterparties = counterpartiesOf.all(company.id);
         parts.push(`## ${company.name} (\`${company.id}\`)\n`,
             table(['Поле', 'Значение'], [
-                ['Форма', 'Субъект малого бизнеса (синтетический профиль)'],
+                ['ID клиента', profiles.get(company.id)?.id ?? '—'],
+                ['Форма', profiles.get(company.id)?.type.description ?? '—'],
+                ['УНП', profiles.get(company.id)?.unp ?? '—'],
                 ['Часовой пояс', company.time_zone],
                 ['Дата банковского дня', day(company.business_date)],
                 ['Счетов', accounts.length],
@@ -96,7 +103,7 @@ function operations() {
                 entries.map((entry) => [day(entry.booking_date ?? entry.occurred_at), entry.description, entry.counterparty_name ?? 'Банк',
                     categories[entry.category], entry.document_ref, signed(entry.amount_minor), statuses[entry.status], `\`${entry.bank_reference}\``]))
                 : 'Операций нет.', '');
-            if (company.id === bank.company.id) {
+            if (company.id === scope.company.id) {
                 const { suggestions } = findRecurring(bank.snapshot(account.id));
                 parts.push('### Регулярные платежи\n', suggestions.length
                     ? table(['Получатель', 'Категория', 'Месяцев подряд', 'Обычный день', 'Сумма', 'Основание'],
@@ -159,35 +166,36 @@ function mockResponses() {
     };
     call('Профиль клиента', 'GET', '/profile');
     call('Счета', 'GET', '/accounts');
-    call('Остаток счёта', 'GET', '/accounts/acc_main/balance');
-    call('Выписка за ноябрь, только списания', 'GET', '/accounts/acc_main/transactions?from=2026-11-01&to=2026-11-30&direction=out');
-    call('Поиск по контрагенту', 'GET', '/accounts/acc_main/transactions?counterparty_id=cp_landlord&direction=out');
-    call('Поиск по сумме', 'GET', '/accounts/acc_main/transactions?amount_minor=9500000');
-    call('Поиск, который ничего не нашёл', 'GET', '/accounts/acc_main/transactions?amount_minor=100');
-    const [first] = call('Поиск по номеру документа', 'GET', '/accounts/acc_main/transactions?document_ref=RENT-10').items;
-    call('Карточка операции', 'GET', `/accounts/acc_main/transactions/${first.id}`);
-    call('Счета к оплате', 'GET', '/accounts/acc_main/obligations');
-    call('Ожидаемые поступления', 'GET', '/accounts/acc_main/receivables');
-    call('Платёжные поручения', 'GET', '/accounts/acc_main/payments');
+    call('Остаток счёта', 'GET', `/accounts/${main}/balance`);
+    call('Выписка за ноябрь, только списания', 'GET', `/accounts/${main}/transactions?from=2026-11-01&to=2026-11-30&direction=out`);
+    call('Поиск по контрагенту', 'GET', `/accounts/${main}/transactions?counterparty_id=cp_2000000030_cp007&direction=out`);
+    call('Поиск по сумме', 'GET', `/accounts/${main}/transactions?amount_minor=1450000`);
+    call('Поиск, который ничего не нашёл', 'GET', `/accounts/${main}/transactions?amount_minor=100`);
+    const [first] = call('Поиск по номеру документа', 'GET', `/accounts/${main}/transactions?document_ref=2026124`).items;
+    call('Карточка операции', 'GET', `/accounts/${main}/transactions/${first.id}`);
+    call('Счета к оплате', 'GET', `/accounts/${main}/obligations`);
+    call('Ожидаемые поступления', 'GET', `/accounts/${main}/receivables`);
+    call('Платёжные поручения', 'GET', `/accounts/${main}/payments`);
     call('Справочник получателей', 'GET', '/counterparties');
-    call('Получатель по номеру своего счёта', 'POST', '/counterparties', { account_number: bank.snapshot('acc_main').accounts.find(({ id }) => id === 'acc_reserve').number });
-    call('Проверка рисков платежа', 'POST', '/payments/check', { account_id: 'acc_main', counterparty_id: 'cp_landlord', amount_minor: 10000000, obligation_id: 'obl_rent', document_ref: 'RENT-11' });
-    const draft = call('Черновик платежа по счёту RENT-11', 'POST', '/payments', { account_id: 'acc_main', counterparty_id: 'cp_landlord', amount_minor: 10000000, obligation_id: 'obl_rent', document_ref: 'RENT-11' });
-    call('Пакет черновиков', 'POST', '/payments/batch', { account_id: 'acc_main', payments: [
-        { account_id: 'acc_main', counterparty_id: 'cp_logistics', amount_minor: 500000 },
-        { account_id: 'acc_main', counterparty_id: 'cp_tax', amount_minor: 300000 },
+    call('Получатель по номеру своего счёта', 'POST', '/counterparties', { account_number: scope.accounts().find(({ id }) => id === 'acc_2000000030_2').number });
+    const bill = { account_id: main, counterparty_id: 'cp_2000000030_cp007', amount_minor: 4146000, obligation_id: 'sup_2000000030_bill_1', document_ref: 'INV-30-301' };
+    call('Проверка рисков платежа', 'POST', '/payments/check', bill);
+    const draft = call('Черновик платежа по счёту INV-30-301', 'POST', '/payments', bill);
+    call('Пакет черновиков', 'POST', '/payments/batch', { account_id: main, payments: [
+        { account_id: main, counterparty_id: 'cp_2000000030_cp010', amount_minor: 500000 },
+        { account_id: main, counterparty_id: 'sup_2000000030_tax', amount_minor: 300000 },
     ] });
     call('Отмена черновика', 'POST', `/payments/${draft.id}/cancel`);
-    call('Ошибка 400: отрицательная сумма', 'POST', '/payments', { account_id: 'acc_main', counterparty_id: 'cp_landlord', amount_minor: -500000 });
-    call('Ошибка 400: нет получателя', 'POST', '/payments', { account_id: 'acc_main', amount_minor: 500000 });
-    call('Ошибка 400: неверная дата в фильтре', 'GET', '/accounts/acc_main/transactions?from=20.11.2026');
+    call('Ошибка 400: отрицательная сумма', 'POST', '/payments', { account_id: main, counterparty_id: 'cp_2000000030_cp007', amount_minor: -500000 });
+    call('Ошибка 400: нет получателя', 'POST', '/payments', { account_id: main, amount_minor: 500000 });
+    call('Ошибка 400: неверная дата в фильтре', 'GET', `/accounts/${main}/transactions?from=20.11.2026`);
     call('Ошибка 403: исполнение без подтверждения клиента', 'POST', `/payments/${draft.id}/execute`);
     call('Ошибка 404: нет счёта', 'GET', '/accounts/acc_missing/balance');
-    call('Ошибка 404: получатель без реквизитов', 'POST', '/payments', { account_id: 'acc_main', counterparty_id: 'cp_retail', amount_minor: 500000 });
-    call('Ошибка 409: документ уже оплачен', 'POST', '/payments', { account_id: 'acc_main', counterparty_id: 'cp_wood', amount_minor: 10000000, obligation_id: 'obl_wood_paid', document_ref: 'WOOD-1111' });
-    call('Ошибка 409: недостаточно средств', 'POST', '/payments', { account_id: 'acc_main', counterparty_id: 'cp_equipment', amount_minor: 900000000 });
+    call('Ошибка 404: получателя нет в справочнике', 'POST', '/payments', { account_id: main, counterparty_id: 'cp_unknown', amount_minor: 500000 });
+    call('Ошибка 409: документ уже оплачен', 'POST', '/payments', { account_id: main, counterparty_id: 'cp_2000000030_cp007', amount_minor: 1450000, document_ref: '2026124' });
+    call('Ошибка 409: недостаточно средств', 'POST', '/payments', { account_id: main, counterparty_id: 'cp_2000000030_cp009', amount_minor: 900000000 });
     faults.read = true;
-    call('Ошибка 500: банк недоступен', 'GET', '/accounts/acc_main/balance');
+    call('Ошибка 500: банк недоступен', 'GET', `/accounts/${main}/balance`);
     faults.read = false;
     return cases;
 }

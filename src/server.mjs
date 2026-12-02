@@ -16,8 +16,8 @@ import { pushSubscription, startPushReminders } from './push-reminders.mjs';
 import { transcribe, voiceStatus } from './voice.mjs';
 import { createPlans } from './plans.mjs';
 import { statementReport } from './report.mjs';
-import { createTelegram } from './telegram.mjs';
 import { createBankV1 } from './bank-v1.mjs';
+import { keepLocalModelWarm } from './chat-provider.mjs';
 
 const port = Number(process.env.PORT || 4173);
 // Opt-in for the mobile app: a phone on the same Wi-Fi reaches the server by the computer's IP address.
@@ -51,7 +51,15 @@ const confirmations = createConfirmations(localFile('devices.json'));
 const plans = createPlanStore(localFile('planned.json'));
 const audit = createAudit(localFile('audit.jsonl'));
 const tariffs = createPlans(localFile('plan.json'), bank);
-const bankApi = createBankApi(bank);
+// One bank API per client: the account (or the payment order) in a request says whose data it is.
+const apis = new Map();
+function apiOf(scope) {
+    if (!apis.has(scope.company.id)) apis.set(scope.company.id, createBankApi(scope));
+    return apis.get(scope.company.id);
+}
+const apiFor = (accountId) => apiOf(bank.forAccount(accountId));
+// Requests without an account start with the first client's first account.
+const defaultAccount = () => bank.clients()[0].first_account;
 const orderFacts = (order) => ({ order_id: order.id, account_id: order.account_id, counterparty: order.counterparty_name,
     document_ref: order.document_ref, amount_minor: order.amount_minor });
 const autopay = createAutopay(localFile('autopay.json'), bank);
@@ -67,13 +75,13 @@ const withSchedule = (data) => {
 };
 const sendReminders = startPushReminders(bank);
 
-// Sends a confirmed draft to the bank. Shared by the app and the Telegram bot, so both leave the same audit trail.
+// Sends a confirmed draft to the bank. Shared by the app and /api/v1, so both leave the same audit trail.
 function executeOrder(order, method) {
     const api = `POST /bank/v1/payments/${order.id}/execute`;
     try {
         let booked;
         try {
-            booked = bankApi.client.post(`/payments/${order.id}/execute`);
+            booked = apiFor(order.account_id).client.post(`/payments/${order.id}/execute`);
         } catch (error) {
             audit.log({ type: 'api_call', api, account_id: order.account_id, status: error.status, code: error.code });
             if (error.status < 500) throw error;
@@ -94,22 +102,6 @@ function executeOrder(order, method) {
 const bankV1 = createBankV1({ bank, file: localFile('bank-v1.json'), confirmations, executeOrder, audit, orderFacts,
     checkActive: () => tariffs.checkActive() });
 
-// The Telegram bot starts only with a token from @BotFather; it is kept in the environment, never in the repository.
-const telegramToken = process.env.FINPILOT_TELEGRAM_TOKEN?.trim();
-const telegram = telegramToken ? createTelegram({
-    token: telegramToken, apiBase: process.env.FINPILOT_TELEGRAM_API?.trim() || undefined,
-    file: localFile('telegram.json'), bank, api: bankApi.client, audit, orderFacts,
-    // The bot only delivers a code; the payment is executed by POST /api/orders/{id}/confirm with that code.
-    requestCode: (order) => {
-        const issued = confirmations.sms(order, null, 'telegram');
-        audit.log({ type: 'confirmation_requested', method: 'sms', channel: 'telegram', execute_on: null, ...orderFacts(order) });
-        return issued;
-    },
-    snapshot: (accountId) => financeAgent.snapshot(bank, accountId),
-    forecast: (data) => cashForecast({ ...data, orders: withSchedule(data) }, plannedFor(data, plans.list(data.accountId))),
-    scheduledOrders: (accountId) => autopay.scheduledOrders(accountId),
-    checkActive: () => tariffs.checkActive(),
-}) : null;
 // The product is the mobile app; the old web version in public/ is no longer served, the server address says where to go.
 const homePage = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ФинПилот</title></head>
@@ -198,14 +190,18 @@ const server = createServer(async (request, response) => {
             if (typeof endpoint !== 'string') throw new BankError('Подписка не указана.');
             bank.push.remove(endpoint);
             send(response, 200, { enabled: false });
+        } else if (request.method === 'GET' && pathname === '/api/clients') {
+            // The organisers' clients with accounts, for the client switcher; each opens on its first account.
+            send(response, 200, { clients: bank.clients().map((row) => ({ id: row.id, name: row.name, accounts: row.account_count,
+                account_id: row.first_account })) });
         } else if (request.method === 'GET' && pathname === '/api/dashboard') {
-            const data = financeAgent.snapshot(bank, url.searchParams.get('account') || 'acc_main');
+            const data = financeAgent.snapshot(bank, url.searchParams.get('account') || defaultAccount());
             const planned = plannedFor(data, plans.list(data.accountId));
             const orders = withSchedule(data);
             send(response, 200, { ...data, orders, summary: analyticsAgent.summary(data),
                 planned, forecast: cashForecast({ ...data, orders }, planned), tariff: tariffs.status() });
         } else if (request.method === 'GET' && pathname === '/api/autopay') {
-            const data = financeAgent.snapshot(bank, url.searchParams.get('account') || 'acc_main');
+            const data = financeAgent.snapshot(bank, url.searchParams.get('account') || defaultAccount());
             send(response, 200, autopay.list(data, plans.list(data.accountId)));
         } else if (request.method === 'POST' && pathname === '/api/autopay/prepare') {
             const { accountId, itemId } = await input(request) ?? {};
@@ -230,7 +226,7 @@ const server = createServer(async (request, response) => {
                 ({ accountId: account_id, title: counterparty_name, document_ref, amount_minor }));
             send(response, 200, { date, done: autopay.runDue(), arrived });
         } else if (request.method === 'GET' && pathname === '/api/recurring') {
-            const data = financeAgent.snapshot(bank, url.searchParams.get('account') || 'acc_main');
+            const data = financeAgent.snapshot(bank, url.searchParams.get('account') || defaultAccount());
             send(response, 200, { ...findRecurring(data), planned: plannedFor(data, plans.list(data.accountId)) });
         } else if (request.method === 'POST' && /^\/api\/recurring\/(plan|unplan)$/.test(pathname)) {
             const { accountId, key, date, amountMinor } = await input(request) ?? {};
@@ -242,11 +238,6 @@ const server = createServer(async (request, response) => {
             const list = pathname.endsWith('/plan') ? plans.add(accountId, suggestion, { date, amountMinor })
                 : plans.remove(accountId, key, suggestion.month);
             send(response, 200, { planned: plannedFor(data, list) });
-        } else if (request.method === 'GET' && pathname === '/api/telegram') {
-            send(response, 200, telegram?.status() ?? { enabled: false, bot: null, linked: 0 });
-        } else if (request.method === 'POST' && pathname === '/api/telegram/link') {
-            if (!telegram) throw new BankError('Telegram-бот не настроен на сервере.', 503);
-            send(response, 200, telegram.link());
         } else if (request.method === 'GET' && pathname === '/api/voice/status') {
             // Answers 200 either way: the app shows the maintenance message instead of a connection error.
             send(response, 200, await voiceStatus());
@@ -270,7 +261,7 @@ const server = createServer(async (request, response) => {
             }
             const id = conversationId === undefined ? undefined
                 : typeof conversationId === 'string' && /^[a-f\d-]{36}$/u.test(conversationId) ? conversationId : randomUUID();
-            const answer = await orchestratorAgent.answer(bankApi.client, accountId, message.trim(), audit, tariffs.plan(), {
+            const answer = await orchestratorAgent.answer(apiFor(accountId).client, accountId, message.trim(), audit, tariffs.plan(), {
                 conversationId: id,
                 decorate(data) {
                     data.orders = withSchedule(data);
@@ -282,7 +273,7 @@ const server = createServer(async (request, response) => {
         } else if (request.method === 'GET' && pathname === '/api/report') {
             // Statement export, a Pro and Max feature: CSV that Excel opens as is.
             tariffs.checkReports();
-            const data = financeAgent.snapshot(bank, url.searchParams.get('account') || 'acc_main');
+            const data = financeAgent.snapshot(bank, url.searchParams.get('account') || defaultAccount());
             const { csv, filename } = statementReport(data, analyticsAgent.summary(data));
             audit.log({ type: 'report_exported', account_id: data.accountId, rows: data.transactions.length });
             response.writeHead(200, { ...headers, 'Content-Type': 'text/csv; charset=utf-8',
@@ -297,9 +288,9 @@ const server = createServer(async (request, response) => {
             audit.log({ type: 'plan_changed', actor: 'user', from: before, to: result.plan.id });
             send(response, 200, result);
         } else if (request.method === 'POST' && pathname === '/api/accounts') {
-            const { name, openingBalanceMinor } = await input(request) ?? {};
+            const { name, openingBalanceMinor, accountId } = await input(request) ?? {};
             tariffs.checkNewAccount();
-            const account = bankApi.client.post('/accounts', { name, opening_balance_minor: openingBalanceMinor ?? 0 });
+            const account = apiFor(accountId ?? defaultAccount()).client.post('/accounts', { name, opening_balance_minor: openingBalanceMinor ?? 0 });
             audit.log({ type: 'account_opened', actor: 'user', account_id: account.id, name: account.name, number: account.number,
                 opening_balance_minor: account.opening_balance_minor ?? openingBalanceMinor ?? 0 });
             send(response, 201, account);
@@ -307,26 +298,28 @@ const server = createServer(async (request, response) => {
             // A transfer by account number becomes an ordinary draft: the money moves only after an SMS code or a signature.
             const { accountId, number, name, amountMinor, documentRef } = await input(request) ?? {};
             if (typeof accountId !== 'string') throw new BankError('Не указан счёт списания.');
-            const payee = bankApi.client.post('/counterparties', { account_number: number, name });
-            const order = bankApi.client.post('/payments', { account_id: accountId, counterparty_id: payee.id, amount_minor: amountMinor,
+            const api = apiFor(accountId).client;
+            const payee = api.post('/counterparties', { account_number: number, name });
+            const order = api.post('/payments', { account_id: accountId, counterparty_id: payee.id, amount_minor: amountMinor,
                 document_ref: typeof documentRef === 'string' && documentRef.trim() ? documentRef.trim().slice(0, 40) : null });
             audit.log({ type: 'draft_created', channel: 'transfer', ...orderFacts(order), to_number: payee.account_number, warnings: order.warnings });
             send(response, 201, order);
         } else if (request.method === 'POST' && pathname === '/api/bills') {
             const { accountId, counterpartyId, number, name, amountMinor, dueDate, documentRef, category } = await input(request) ?? {};
             if (typeof accountId !== 'string') throw new BankError('Не указан счёт.');
-            const payeeId = counterpartyId ?? bankApi.client.post('/counterparties', { account_number: number, name }).id;
-            const bill = bankApi.client.post(`/accounts/${encodeURIComponent(accountId)}/obligations`, { counterparty_id: payeeId,
+            const api = apiFor(accountId).client;
+            const payeeId = counterpartyId ?? api.post('/counterparties', { account_number: number, name }).id;
+            const bill = api.post(`/accounts/${encodeURIComponent(accountId)}/obligations`, { counterparty_id: payeeId,
                 amount_minor: amountMinor, due_date: dueDate, document_ref: documentRef, category });
             audit.log({ type: 'bill_added', actor: 'user', account_id: accountId, bill_id: bill.id, counterparty: bill.counterparty_name,
                 document_ref: bill.document_ref, amount_minor: bill.amount_minor, due_date: bill.due_date });
             send(response, 201, bill);
         } else if (request.method === 'GET' && /^\/api\/transactions\/[\w-]+$/.test(pathname)) {
-            const accountId = url.searchParams.get('account') || 'acc_main';
-            const entry = bankApi.client.get(`/accounts/${encodeURIComponent(accountId)}/transactions/${pathname.split('/')[3]}`);
+            const accountId = url.searchParams.get('account') || defaultAccount();
+            const entry = apiFor(accountId).client.get(`/accounts/${encodeURIComponent(accountId)}/transactions/${pathname.split('/')[3]}`);
             // How the client confirmed the payment, from the audit trail.
             const confirmed = entry.order && audit.list(2000).find((event) => event.type === 'payment_confirmed' && event.order_id === entry.order.id);
-            send(response, 200, { ...entry, confirmation: confirmed ? { method: confirmed.method, channel: confirmed.code_channel ?? null, at: confirmed.at } : null });
+            send(response, 200, { ...entry, confirmation: confirmed ? { method: confirmed.method, at: confirmed.at } : null });
         } else if (request.method === 'GET' && pathname === '/api/audit') {
             send(response, 200, { entries: audit.list(Math.min(Number(url.searchParams.get('limit')) || 50, 500)) });
         } else if (request.method === 'POST' && /^\/api\/orders\/[a-z0-9_-]+\/cancel$/i.test(pathname)) {
@@ -351,20 +344,8 @@ const server = createServer(async (request, response) => {
                 return;
             }
             if (action === 'sms') {
-                // The client picks SMS or a linked Telegram chat; if the bot cannot deliver the code, it goes by the demo SMS.
-                let channel = body.via === 'telegram' && telegram?.status().linked ? 'telegram' : 'sms';
-                let result = confirmations.sms(order, executeOn, channel);
-                if (channel === 'telegram') {
-                    try {
-                        await telegram.sendCode(result.code, result.message);
-                        result = { channel, bot: telegram.status().bot, expiresAt: result.expiresAt };
-                    } catch (error) {
-                        console.warn(`[Telegram] Код не доставлен, отправляю SMS: ${error.message}`);
-                        channel = 'sms';
-                        result = confirmations.sms(order, executeOn);
-                    }
-                }
-                audit.log({ type: 'confirmation_requested', method: 'sms', channel, execute_on: executeOn, ...orderFacts(order) });
+                const result = confirmations.sms(order, executeOn);
+                audit.log({ type: 'confirmation_requested', method: 'sms', execute_on: executeOn, ...orderFacts(order) });
                 send(response, 200, result);
                 return;
             }
@@ -376,8 +357,8 @@ const server = createServer(async (request, response) => {
                     tariffs.checkAutopay(autopay.approvedCount(body.itemId));
                     confirmations.check(order, body, executeOn);
                 } else {
-                    // Money moves only with a one-time code (SMS or Telegram) or a signature from a bound device.
-                    proof.code_channel = confirmations.check(order, body)?.channel ?? null;
+                    // Money moves only with a one-time SMS code or a signature from a bound device.
+                    confirmations.check(order, body);
                 }
             } catch (error) {
                 audit.log({ type: 'confirmation_rejected', ...proof, ...orderFacts(order), reason: error.message, result: 'not_sent' });
@@ -389,7 +370,7 @@ const server = createServer(async (request, response) => {
                 audit.log({ type: 'autopay_scheduled', ...orderFacts(order), execute_on: executeOn });
                 send(response, 200, result);
             } else {
-                send(response, 200, executeOrder(order, proof.code_channel === 'telegram' ? 'telegram_code' : body.method));
+                send(response, 200, executeOrder(order, body.method));
             }
         } else if (request.method === 'POST' && pathname === '/api/devices/register') {
             send(response, 200, confirmations.registerDevice(await input(request) ?? {}));
@@ -399,7 +380,10 @@ const server = createServer(async (request, response) => {
             send(response, 200, confirmations.deviceStatus(pathname.split('/')[3]));
         } else if (pathname.startsWith('/bank/v1/')) {
             const body = request.method === 'POST' ? await input(request) : null;
-            const result = bankApi.handle(request.method, pathname.slice('/bank/v1'.length), url.searchParams, body);
+            // The mock bank API over HTTP serves one client at a time: ?client=co_… (or the organisers' numeric id), the first one by default.
+            const asked = url.searchParams.get('client');
+            const scope = bank.forCompany(asked ? (/^\d+$/.test(asked) ? `co_${asked}` : asked) : bank.clients()[0].id);
+            const result = apiOf(scope).handle(request.method, pathname.slice('/bank/v1'.length), url.searchParams, body);
             send(response, result.status, result.body);
         } else if (request.method === 'GET' && pathname === '/favicon.ico') {
             send(response, 204, '', 'image/x-icon');
@@ -419,7 +403,7 @@ const server = createServer(async (request, response) => {
     }
 });
 
-telegram?.start();
+keepLocalModelWarm();
 
 server.listen(port, lan || publicUrl ? '0.0.0.0' : '127.0.0.1', () => {
     if (publicUrl) {

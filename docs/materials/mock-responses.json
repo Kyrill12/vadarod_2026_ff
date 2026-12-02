@@ -5,10 +5,10 @@
     "body": null,
     "status": 200,
     "response": {
-      "id": "co_furniture",
-      "name": "Демо Мебель",
-      "time_zone": "Europe/Moscow",
-      "business_date": "2026-11-20"
+      "id": "co_2000000030",
+      "name": "ОАО НЕФТЕХИМ",
+      "time_zone": "Europe/Minsk",
+      "business_date": "2026-11-24"
     }
   },
   {
@@ -19,240 +19,123 @@
     "response": {
       "items": [
         {
-          "id": "acc_main",
-          "name": "Основной расчётный счёт",
-          "number": "BY13FINP30121054983909034915",
-          "opening_date": "2026-09-01",
-          "account_id": "acc_main",
-          "company_id": "co_furniture",
+          "id": "acc_2000000030_1",
+          "name": "Основной счёт ••0014",
+          "number": "BY12BPSB30121962750139330014",
+          "opening_date": "2026-10-01",
+          "account_id": "acc_2000000030_1",
+          "company_id": "co_2000000030",
           "currency": "BYN",
-          "booked_balance_minor": 95470000,
-          "held_minor": 3340000,
-          "available_balance_minor": 92130000
+          "booked_balance_minor": 11845000,
+          "held_minor": 0,
+          "available_balance_minor": 11845000
         },
         {
-          "id": "acc_reserve",
-          "name": "Резервный счёт",
-          "number": "BY76FINP30127732539698042811",
-          "opening_date": "2026-09-01",
-          "account_id": "acc_reserve",
-          "company_id": "co_furniture",
+          "id": "acc_2000000030_2",
+          "name": "Счёт ••0022",
+          "number": "BY97BPSB30121692710539330022",
+          "opening_date": "2026-10-01",
+          "account_id": "acc_2000000030_2",
+          "company_id": "co_2000000030",
           "currency": "BYN",
-          "booked_balance_minor": 12150000,
-          "held_minor": 200000,
-          "available_balance_minor": 11950000
+          "booked_balance_minor": 8520700,
+          "held_minor": 0,
+          "available_balance_minor": 8520700
+        },
+        {
+          "id": "acc_2000000030_3",
+          "name": "Счёт ••0010",
+          "number": "BY67BPSB30121862741144130010",
+          "opening_date": "2026-10-01",
+          "account_id": "acc_2000000030_3",
+          "company_id": "co_2000000030",
+          "currency": "BYN",
+          "booked_balance_minor": 4980000,
+          "held_minor": 0,
+          "available_balance_minor": 4980000
+        },
+        {
+          "id": "acc_2000000030_4",
+          "name": "Счёт ••0021",
+          "number": "BY25BPSB30121629701539330021",
+          "opening_date": "2026-10-01",
+          "account_id": "acc_2000000030_4",
+          "company_id": "co_2000000030",
+          "currency": "BYN",
+          "booked_balance_minor": 17850000,
+          "held_minor": 0,
+          "available_balance_minor": 17850000
         }
       ],
-      "count": 2
+      "count": 4
     }
   },
   {
     "title": "Остаток счёта",
-    "request": "GET /bank/v1/accounts/acc_main/balance",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/balance",
     "body": null,
     "status": 200,
     "response": {
-      "account_id": "acc_main",
+      "account_id": "acc_2000000030_1",
       "currency": "BYN",
-      "as_of": "2026-11-20",
-      "booked_minor": 95470000,
-      "held_minor": 3340000,
-      "available_minor": 92130000
+      "as_of": "2026-11-24",
+      "booked_minor": 11845000,
+      "held_minor": 0,
+      "available_minor": 11845000
     }
   },
   {
     "title": "Выписка за ноябрь, только списания",
-    "request": "GET /bank/v1/accounts/acc_main/transactions?from=2026-11-01&to=2026-11-30&direction=out",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/transactions?from=2026-11-01&to=2026-11-30&direction=out",
     "body": null,
     "status": 200,
     "response": {
       "items": [
         {
-          "id": "txn_demo_hold_order",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_equipment",
-          "bank_reference": "demo_extra_txn_demo_hold_order",
-          "occurred_at": "2026-11-20T07:00:00Z",
-          "booked_at": null,
-          "booking_date": null,
-          "amount_minor": -2500000,
-          "status": "pending",
-          "category": "equipment",
-          "description": "Платёж в обработке банком (заморожено)",
-          "document_ref": "EQ-08",
-          "counterparty_name": "Демо Оборудование"
-        },
-        {
-          "id": "txn_demo_hold_card",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": null,
-          "bank_reference": "demo_extra_txn_demo_hold_card",
-          "occurred_at": "2026-11-20T07:00:00Z",
-          "booked_at": null,
-          "booking_date": null,
-          "amount_minor": -840000,
-          "status": "pending",
-          "category": "fee",
-          "description": "Заблокировано по корпоративной карте",
-          "document_ref": null,
-          "counterparty_name": null
-        },
-        {
-          "id": "txn_f23",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": null,
-          "bank_reference": "demo_bank_txn_f23",
-          "occurred_at": "2026-11-19T09:00:00Z",
-          "booked_at": "2026-11-19T09:10:00Z",
+          "id": "txn_doc_20095208",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "cp_2000000030_cp009",
+          "bank_reference": "IFT0000020095208",
+          "occurred_at": "2026-11-19T08:12:44Z",
+          "booked_at": "2026-11-19T08:15:02Z",
           "booking_date": "2026-11-19",
-          "amount_minor": -193000,
-          "status": "booked",
-          "category": "fee",
-          "description": "Пакет банковских услуг",
-          "document_ref": null,
-          "counterparty_name": null
-        },
-        {
-          "id": "txn_f20",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_wood",
-          "bank_reference": "demo_bank_txn_f20",
-          "occurred_at": "2026-11-16T09:00:00Z",
-          "booked_at": "2026-11-16T09:10:00Z",
-          "booking_date": "2026-11-16",
-          "amount_minor": -9200000,
+          "amount_minor": -980025,
           "status": "booked",
           "category": "supplies",
-          "description": "Поставка материалов",
-          "document_ref": "WOOD-1116",
-          "counterparty_name": "Демо Снабжение"
+          "description": "Оплата по договору № 62 от 03.11.2026 за тару и упаковку",
+          "document_ref": "2026128",
+          "counterparty_name": "ООО Каппа"
         },
         {
-          "id": "txn_demo_07",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_demo_trans",
-          "bank_reference": "demo_extra_txn_demo_07",
-          "occurred_at": "2026-11-14T08:30:00Z",
-          "booked_at": "2026-11-14T08:40:00Z",
-          "booking_date": "2026-11-14",
-          "amount_minor": -1530000,
-          "status": "booked",
-          "category": "logistics",
-          "description": "Доставка в салон",
-          "document_ref": "TR-131",
-          "counterparty_name": "Демо Транс"
-        },
-        {
-          "id": "txn_f19",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_logistics",
-          "bank_reference": "demo_bank_txn_f19",
-          "occurred_at": "2026-11-13T09:00:00Z",
-          "booked_at": "2026-11-13T09:10:00Z",
-          "booking_date": "2026-11-13",
-          "amount_minor": -3746500,
-          "status": "booked",
-          "category": "logistics",
-          "description": "Доставка на склад",
-          "document_ref": "LOG-1113",
-          "counterparty_name": "Демо Логистика"
-        },
-        {
-          "id": "txn_f18",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_wood",
-          "bank_reference": "demo_bank_txn_f18",
-          "occurred_at": "2026-11-11T09:00:00Z",
-          "booked_at": "2026-11-11T09:10:00Z",
-          "booking_date": "2026-11-11",
-          "amount_minor": -10000000,
+          "id": "txn_doc_20095204",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "cp_2000000030_cp007",
+          "bank_reference": "IFT0000020095204",
+          "occurred_at": "2026-11-12T06:15:10Z",
+          "booked_at": "2026-11-12T06:17:42Z",
+          "booking_date": "2026-11-12",
+          "amount_minor": -1450000,
           "status": "booked",
           "category": "supplies",
-          "description": "Поставка материалов",
-          "document_ref": "WOOD-1111",
-          "counterparty_name": "Демо Снабжение"
-        },
-        {
-          "id": "txn_demo_06",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_demo_fabric",
-          "bank_reference": "demo_extra_txn_demo_06",
-          "occurred_at": "2026-11-11T08:30:00Z",
-          "booked_at": "2026-11-11T08:40:00Z",
-          "booking_date": "2026-11-11",
-          "amount_minor": -4120000,
-          "status": "booked",
-          "category": "supplies",
-          "description": "Ткань и поролон",
-          "document_ref": "FAB-214",
-          "counterparty_name": "Демо Ткани"
-        },
-        {
-          "id": "txn_f17",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_tax",
-          "bank_reference": "demo_bank_txn_f17",
-          "occurred_at": "2026-11-06T09:00:00Z",
-          "booked_at": "2026-11-06T09:10:00Z",
-          "booking_date": "2026-11-06",
-          "amount_minor": -5000000,
-          "status": "booked",
-          "category": "tax",
-          "description": "Налоговый платёж",
-          "document_ref": "TAX-1106",
-          "counterparty_name": "Условный налоговый получатель"
-        },
-        {
-          "id": "txn_f16",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_wood",
-          "bank_reference": "demo_bank_txn_f16",
-          "occurred_at": "2026-11-04T09:00:00Z",
-          "booked_at": "2026-11-04T09:10:00Z",
-          "booking_date": "2026-11-04",
-          "amount_minor": -10000000,
-          "status": "booked",
-          "category": "supplies",
-          "description": "Поставка фурнитуры",
-          "document_ref": "WOOD-1104",
-          "counterparty_name": "Демо Снабжение"
-        },
-        {
-          "id": "txn_demo_04",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_equipment",
-          "bank_reference": "demo_extra_txn_demo_04",
-          "occurred_at": "2026-11-01T08:30:00Z",
-          "booked_at": "2026-11-01T08:40:00Z",
-          "booking_date": "2026-11-01",
-          "amount_minor": -5800000,
-          "status": "booked",
-          "category": "equipment",
-          "description": "Покупка фрезерного станка",
-          "document_ref": "EQ-07",
-          "counterparty_name": "Демо Оборудование"
+          "description": "Оплата по договору № 101 от 01.11.2026 за химреактивы",
+          "document_ref": "2026124",
+          "counterparty_name": "ООО АСТРА"
         }
       ],
-      "count": 11,
+      "count": 2,
       "filters": {
         "counterparty_id": null,
         "category": null,
+        "exclude_category": null,
         "from": "2026-11-01",
         "to": "2026-11-30",
         "direction": "out",
         "status": null,
         "amount_minor": null,
+        "min_amount_minor": null,
+        "max_amount_minor": null,
         "document_ref": null
       },
       "source": "bank_transactions"
@@ -260,53 +143,40 @@
   },
   {
     "title": "Поиск по контрагенту",
-    "request": "GET /bank/v1/accounts/acc_main/transactions?counterparty_id=cp_landlord&direction=out",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/transactions?counterparty_id=cp_2000000030_cp007&direction=out",
     "body": null,
     "status": 200,
     "response": {
       "items": [
         {
-          "id": "txn_f09",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_landlord",
-          "bank_reference": "demo_bank_txn_f09",
-          "occurred_at": "2026-10-05T09:00:00Z",
-          "booked_at": "2026-10-05T09:10:00Z",
-          "booking_date": "2026-10-05",
-          "amount_minor": -9500000,
+          "id": "txn_doc_20095204",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "cp_2000000030_cp007",
+          "bank_reference": "IFT0000020095204",
+          "occurred_at": "2026-11-12T06:15:10Z",
+          "booked_at": "2026-11-12T06:17:42Z",
+          "booking_date": "2026-11-12",
+          "amount_minor": -1450000,
           "status": "booked",
-          "category": "rent",
-          "description": "Аренда за октябрь",
-          "document_ref": "RENT-10",
-          "counterparty_name": "Демо Аренда"
-        },
-        {
-          "id": "txn_f02",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_landlord",
-          "bank_reference": "demo_bank_txn_f02",
-          "occurred_at": "2026-09-05T09:00:00Z",
-          "booked_at": "2026-09-05T09:10:00Z",
-          "booking_date": "2026-09-05",
-          "amount_minor": -9500000,
-          "status": "booked",
-          "category": "rent",
-          "description": "Аренда за сентябрь",
-          "document_ref": "RENT-09",
-          "counterparty_name": "Демо Аренда"
+          "category": "supplies",
+          "description": "Оплата по договору № 101 от 01.11.2026 за химреактивы",
+          "document_ref": "2026124",
+          "counterparty_name": "ООО АСТРА"
         }
       ],
-      "count": 2,
+      "count": 1,
       "filters": {
-        "counterparty_id": "cp_landlord",
+        "counterparty_id": "cp_2000000030_cp007",
         "category": null,
+        "exclude_category": null,
         "from": null,
         "to": null,
         "direction": "out",
         "status": null,
         "amount_minor": null,
+        "min_amount_minor": null,
+        "max_amount_minor": null,
         "document_ref": null
       },
       "source": "bank_transactions"
@@ -314,53 +184,40 @@
   },
   {
     "title": "Поиск по сумме",
-    "request": "GET /bank/v1/accounts/acc_main/transactions?amount_minor=9500000",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/transactions?amount_minor=1450000",
     "body": null,
     "status": 200,
     "response": {
       "items": [
         {
-          "id": "txn_f09",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_landlord",
-          "bank_reference": "demo_bank_txn_f09",
-          "occurred_at": "2026-10-05T09:00:00Z",
-          "booked_at": "2026-10-05T09:10:00Z",
-          "booking_date": "2026-10-05",
-          "amount_minor": -9500000,
+          "id": "txn_doc_20095204",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "cp_2000000030_cp007",
+          "bank_reference": "IFT0000020095204",
+          "occurred_at": "2026-11-12T06:15:10Z",
+          "booked_at": "2026-11-12T06:17:42Z",
+          "booking_date": "2026-11-12",
+          "amount_minor": -1450000,
           "status": "booked",
-          "category": "rent",
-          "description": "Аренда за октябрь",
-          "document_ref": "RENT-10",
-          "counterparty_name": "Демо Аренда"
-        },
-        {
-          "id": "txn_f02",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_landlord",
-          "bank_reference": "demo_bank_txn_f02",
-          "occurred_at": "2026-09-05T09:00:00Z",
-          "booked_at": "2026-09-05T09:10:00Z",
-          "booking_date": "2026-09-05",
-          "amount_minor": -9500000,
-          "status": "booked",
-          "category": "rent",
-          "description": "Аренда за сентябрь",
-          "document_ref": "RENT-09",
-          "counterparty_name": "Демо Аренда"
+          "category": "supplies",
+          "description": "Оплата по договору № 101 от 01.11.2026 за химреактивы",
+          "document_ref": "2026124",
+          "counterparty_name": "ООО АСТРА"
         }
       ],
-      "count": 2,
+      "count": 1,
       "filters": {
         "counterparty_id": null,
         "category": null,
+        "exclude_category": null,
         "from": null,
         "to": null,
         "direction": null,
         "status": null,
-        "amount_minor": "9500000",
+        "amount_minor": "1450000",
+        "min_amount_minor": null,
+        "max_amount_minor": null,
         "document_ref": null
       },
       "source": "bank_transactions"
@@ -368,7 +225,7 @@
   },
   {
     "title": "Поиск, который ничего не нашёл",
-    "request": "GET /bank/v1/accounts/acc_main/transactions?amount_minor=100",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/transactions?amount_minor=100",
     "body": null,
     "status": 200,
     "response": {
@@ -377,11 +234,14 @@
       "filters": {
         "counterparty_id": null,
         "category": null,
+        "exclude_category": null,
         "from": null,
         "to": null,
         "direction": null,
         "status": null,
         "amount_minor": "100",
+        "min_amount_minor": null,
+        "max_amount_minor": null,
         "document_ref": null
       },
       "source": "bank_transactions"
@@ -389,68 +249,71 @@
   },
   {
     "title": "Поиск по номеру документа",
-    "request": "GET /bank/v1/accounts/acc_main/transactions?document_ref=RENT-10",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/transactions?document_ref=2026124",
     "body": null,
     "status": 200,
     "response": {
       "items": [
         {
-          "id": "txn_f09",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_landlord",
-          "bank_reference": "demo_bank_txn_f09",
-          "occurred_at": "2026-10-05T09:00:00Z",
-          "booked_at": "2026-10-05T09:10:00Z",
-          "booking_date": "2026-10-05",
-          "amount_minor": -9500000,
+          "id": "txn_doc_20095204",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "cp_2000000030_cp007",
+          "bank_reference": "IFT0000020095204",
+          "occurred_at": "2026-11-12T06:15:10Z",
+          "booked_at": "2026-11-12T06:17:42Z",
+          "booking_date": "2026-11-12",
+          "amount_minor": -1450000,
           "status": "booked",
-          "category": "rent",
-          "description": "Аренда за октябрь",
-          "document_ref": "RENT-10",
-          "counterparty_name": "Демо Аренда"
+          "category": "supplies",
+          "description": "Оплата по договору № 101 от 01.11.2026 за химреактивы",
+          "document_ref": "2026124",
+          "counterparty_name": "ООО АСТРА"
         }
       ],
       "count": 1,
       "filters": {
         "counterparty_id": null,
         "category": null,
+        "exclude_category": null,
         "from": null,
         "to": null,
         "direction": null,
         "status": null,
         "amount_minor": null,
-        "document_ref": "RENT-10"
+        "min_amount_minor": null,
+        "max_amount_minor": null,
+        "document_ref": "2026124"
       },
       "source": "bank_transactions"
     }
   },
   {
     "title": "Карточка операции",
-    "request": "GET /bank/v1/accounts/acc_main/transactions/txn_f09",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/transactions/txn_doc_20095204",
     "body": null,
     "status": 200,
     "response": {
-      "id": "txn_f09",
-      "company_id": "co_furniture",
-      "account_id": "acc_main",
-      "counterparty_id": "cp_landlord",
-      "bank_reference": "demo_bank_txn_f09",
-      "occurred_at": "2026-10-05T09:00:00Z",
-      "booked_at": "2026-10-05T09:10:00Z",
-      "booking_date": "2026-10-05",
-      "amount_minor": -9500000,
+      "id": "txn_doc_20095204",
+      "company_id": "co_2000000030",
+      "account_id": "acc_2000000030_1",
+      "counterparty_id": "cp_2000000030_cp007",
+      "bank_reference": "IFT0000020095204",
+      "occurred_at": "2026-11-12T06:15:10Z",
+      "booked_at": "2026-11-12T06:17:42Z",
+      "booking_date": "2026-11-12",
+      "amount_minor": -1450000,
       "status": "booked",
-      "category": "rent",
-      "description": "Аренда за октябрь",
-      "document_ref": "RENT-10",
-      "counterparty_name": "Демо Аренда",
-      "counterparty_kind": "landlord",
-      "counterparty_number": "BY84DEMO30125538070510995439",
+      "category": "supplies",
+      "description": "Оплата по договору № 101 от 01.11.2026 за химреактивы",
+      "document_ref": "2026124",
+      "counterparty_name": "ООО АСТРА",
+      "counterparty_kind": "supplier",
+      "counterparty_number": "BY96BPSB30121962750139390000",
       "account": {
-        "id": "acc_main",
-        "name": "Основной расчётный счёт",
-        "number": "BY13FINP30121054983909034915"
+        "id": "acc_2000000030_1",
+        "name": "Основной счёт ••0014",
+        "number": "BY12BPSB30121962750139330014"
       },
       "order": null,
       "bill": null,
@@ -459,205 +322,88 @@
   },
   {
     "title": "Счета к оплате",
-    "request": "GET /bank/v1/accounts/acc_main/obligations",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/obligations",
     "body": null,
     "status": 200,
     "response": {
       "items": [
         {
-          "id": "obl_wood_paid",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_wood",
-          "document_ref": "WOOD-1111",
+          "id": "sup_2000000030_bill_1",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "cp_2000000030_cp007",
+          "document_ref": "INV-30-301",
           "category": "supplies",
-          "amount_minor": 10000000,
-          "settled_minor": 10000000,
-          "created_date": "2026-11-09",
-          "due_date": "2026-11-13",
-          "status": "paid",
-          "counterparty_name": "Демо Снабжение"
-        },
-        {
-          "id": "obl_demo_trans",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_demo_trans",
-          "document_ref": "TR-140",
-          "category": "logistics",
-          "amount_minor": 1860000,
+          "amount_minor": 4146000,
           "settled_minor": 0,
-          "created_date": "2026-11-20",
-          "due_date": "2026-11-22",
-          "status": "open",
-          "counterparty_name": "Демо Транс"
-        },
-        {
-          "id": "obl_rent",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_landlord",
-          "document_ref": "RENT-11",
-          "category": "rent",
-          "amount_minor": 10000000,
-          "settled_minor": 0,
-          "created_date": "2026-11-12",
-          "due_date": "2026-11-23",
-          "status": "open",
-          "counterparty_name": "Демо Аренда"
-        },
-        {
-          "id": "obl_payroll",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_payroll",
-          "document_ref": "PAY-11",
-          "category": "payroll",
-          "amount_minor": 25000000,
-          "settled_minor": 0,
-          "created_date": "2026-11-18",
-          "due_date": "2026-11-24",
-          "status": "open",
-          "counterparty_name": "Зарплатный проект"
-        },
-        {
-          "id": "obl_supply",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_wood",
-          "document_ref": "WOOD-1124",
-          "category": "supplies",
-          "amount_minor": 20000000,
-          "settled_minor": 0,
-          "created_date": "2026-11-17",
-          "due_date": "2026-11-24",
-          "status": "open",
-          "counterparty_name": "Демо Снабжение"
-        },
-        {
-          "id": "obl_demo_fabric",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_demo_fabric",
-          "document_ref": "FAB-230",
-          "category": "supplies",
-          "amount_minor": 4630000,
-          "settled_minor": 0,
-          "created_date": "2026-11-20",
-          "due_date": "2026-11-25",
-          "status": "open",
-          "counterparty_name": "Демо Ткани"
-        },
-        {
-          "id": "obl_demo_tax",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_tax",
-          "document_ref": "TAX-1206",
-          "category": "tax",
-          "amount_minor": 3200000,
-          "settled_minor": 0,
-          "created_date": "2026-11-20",
+          "created_date": "2026-11-24",
           "due_date": "2026-11-26",
           "status": "open",
-          "counterparty_name": "Условный налоговый получатель"
-        }
-      ],
-      "count": 7
-    }
-  },
-  {
-    "title": "Ожидаемые поступления",
-    "request": "GET /bank/v1/accounts/acc_main/receivables",
-    "body": null,
-    "status": 200,
-    "response": {
-      "items": [
-        {
-          "id": "rec_demo_interior",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_demo_interior",
-          "document_ref": "INT-40",
-          "amount_minor": 12000000,
-          "expected_date": "2026-11-23",
-          "status": "expected",
-          "booked_transaction_id": null,
-          "counterparty_name": "Демо Интерьер"
+          "counterparty_name": "ООО АСТРА"
         },
         {
-          "id": "rec_client",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_retail",
-          "document_ref": "SALE-1125",
-          "amount_minor": 30000000,
-          "expected_date": "2026-11-25",
-          "status": "expected",
-          "booked_transaction_id": null,
-          "counterparty_name": "Демо Ритейл"
+          "id": "sup_2000000030_bill_2",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "cp_2000000030_cp008",
+          "document_ref": "INV-30-302",
+          "category": "logistics",
+          "amount_minor": 2369000,
+          "settled_minor": 0,
+          "created_date": "2026-11-24",
+          "due_date": "2026-11-28",
+          "status": "open",
+          "counterparty_name": "ООО Тета"
         },
         {
-          "id": "rec_demo_salon",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_demo_salon",
-          "document_ref": "SALON-51",
-          "amount_minor": 6400000,
-          "expected_date": "2026-11-28",
-          "status": "expected",
-          "booked_transaction_id": null,
-          "counterparty_name": "Демо Мебельный салон"
+          "id": "sup_2000000030_bill_tax",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "sup_2000000030_tax",
+          "document_ref": "TAX-30-11",
+          "category": "tax",
+          "amount_minor": 1421000,
+          "settled_minor": 0,
+          "created_date": "2026-11-24",
+          "due_date": "2026-11-30",
+          "status": "open",
+          "counterparty_name": "Инспекция МНС по г. Минску"
         }
       ],
       "count": 3
     }
   },
   {
-    "title": "Платёжные поручения",
-    "request": "GET /bank/v1/accounts/acc_main/payments",
+    "title": "Ожидаемые поступления",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/receivables",
     "body": null,
     "status": 200,
     "response": {
       "items": [
         {
-          "id": "ord_wood_duplicate",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_wood",
-          "obligation_id": "obl_wood_paid",
-          "document_ref": "WOOD-1111",
-          "amount_minor": 10000000,
-          "created_at": "2026-11-20T08:55:00Z",
-          "scheduled_date": null,
-          "status": "draft",
-          "idempotency_key": "demo_idem_wood_duplicate",
+          "id": "sup_2000000030_receipt",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "sup_2000000030_c2000000032",
+          "document_ref": "RCV-30-7",
+          "amount_minor": 2961000,
+          "expected_date": "2026-11-27",
+          "status": "expected",
           "booked_transaction_id": null,
-          "failure_code": null,
-          "counterparty_name": "Демо Снабжение",
-          "blocked": true,
-          "warnings": [
-            "Этот счёт уже оплачен или отменён."
-          ]
-        },
-        {
-          "id": "ord_wood_paid",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_wood",
-          "obligation_id": "obl_wood_paid",
-          "document_ref": "WOOD-1111",
-          "amount_minor": 10000000,
-          "created_at": "2026-11-11T08:00:00Z",
-          "scheduled_date": null,
-          "status": "booked",
-          "idempotency_key": "demo_idem_wood_paid",
-          "booked_transaction_id": "txn_f18",
-          "failure_code": null,
-          "counterparty_name": "Демо Снабжение"
+          "counterparty_name": "РУП Минскэнерго"
         }
       ],
-      "count": 2
+      "count": 1
+    }
+  },
+  {
+    "title": "Платёжные поручения",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/payments",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": [],
+      "count": 0
     }
   },
   {
@@ -668,86 +414,140 @@
     "response": {
       "items": [
         {
-          "id": "cp_landlord",
-          "name": "Демо Аренда",
-          "kind": "landlord",
-          "account_number": "BY84DEMO30125538070510995439"
-        },
-        {
-          "id": "cp_logistics",
-          "name": "Демо Логистика",
-          "kind": "supplier",
-          "account_number": "BY94DEMO30122809764242310055"
-        },
-        {
-          "id": "cp_equipment",
-          "name": "Демо Оборудование",
-          "kind": "supplier",
-          "account_number": "BY96DEMO30121063415020958185"
-        },
-        {
-          "id": "cp_flour",
-          "name": "Демо Поставка муки",
-          "kind": "supplier",
-          "account_number": "BY96DEMO30122393825601016897"
-        },
-        {
-          "id": "cp_wood",
-          "name": "Демо Снабжение",
-          "kind": "supplier",
-          "account_number": "BY36DEMO30123716536174206564"
-        },
-        {
-          "id": "cp_demo_fabric",
-          "name": "Демо Ткани",
-          "kind": "supplier",
-          "account_number": "BY16DEMO30121242615014263388"
-        },
-        {
-          "id": "cp_demo_trans",
-          "name": "Демо Транс",
-          "kind": "supplier",
-          "account_number": "BY26DEMO30122820705371174519"
-        },
-        {
-          "id": "cp_payroll",
-          "name": "Зарплатный проект",
-          "kind": "payroll",
-          "account_number": "BY63DEMO30124234591193136958"
-        },
-        {
-          "id": "cp_tax",
-          "name": "Условный налоговый получатель",
+          "id": "sup_2000000030_tax",
+          "name": "Инспекция МНС по г. Минску",
           "kind": "government",
-          "account_number": "BY59DEMO30121164623543783616"
+          "account_number": "BY12BPSB36020000002000000030"
+        },
+        {
+          "id": "sup_2000000030_c2000000031",
+          "name": "ОАО МотоДеталь",
+          "kind": "customer",
+          "account_number": "BY56BPSB30121961417139450010"
+        },
+        {
+          "id": "cp_2000000030_cp007",
+          "name": "ООО АСТРА",
+          "kind": "supplier",
+          "account_number": "BY96BPSB30121962750139390000"
+        },
+        {
+          "id": "cp_2000000030_cp001",
+          "name": "ООО Альфа",
+          "kind": "supplier",
+          "account_number": "BY02BPSB30121962750139330000"
+        },
+        {
+          "id": "cp_2000000030_cp002",
+          "name": "ООО Бета",
+          "kind": "supplier",
+          "account_number": "BY28BPSB30121962750118273645"
+        },
+        {
+          "id": "cp_2000000030_cp003",
+          "name": "ООО Гамма",
+          "kind": "supplier",
+          "account_number": "BY98BPSB30121962750139350000"
+        },
+        {
+          "id": "cp_2000000030_cp015",
+          "name": "ООО Деймос",
+          "kind": "supplier",
+          "account_number": "BY92BPSB30121962750139470000"
+        },
+        {
+          "id": "cp_2000000030_cp004",
+          "name": "ООО Дельта",
+          "kind": "supplier",
+          "account_number": "BY49BPSB30121962750139360000"
+        },
+        {
+          "id": "cp_2000000030_cp006",
+          "name": "ООО Дзета",
+          "kind": "supplier",
+          "account_number": "BY48BPSB30121962750139380000"
+        },
+        {
+          "id": "cp_2000000030_cp009",
+          "name": "ООО Каппа",
+          "kind": "supplier",
+          "account_number": "BY95BPSB30121962750139410000"
+        },
+        {
+          "id": "cp_2000000030_cp012",
+          "name": "ООО Омега",
+          "kind": "supplier",
+          "account_number": "BY45BPSB30121962750139440000"
+        },
+        {
+          "id": "cp_2000000030_cp010",
+          "name": "ООО Омикрон",
+          "kind": "supplier",
+          "account_number": "BY46BPSB30121962750139420000"
+        },
+        {
+          "id": "cp_2000000030_cp011",
+          "name": "ООО Сигма",
+          "kind": "supplier",
+          "account_number": "BY94BPSB30121962750139430000"
+        },
+        {
+          "id": "cp_2000000030_cp008",
+          "name": "ООО Тета",
+          "kind": "supplier",
+          "account_number": "BY47BPSB30121962750139400000"
+        },
+        {
+          "id": "cp_2000000030_cp013",
+          "name": "ООО Ультра",
+          "kind": "supplier",
+          "account_number": "BY93BPSB30121962750139450000"
+        },
+        {
+          "id": "cp_2000000030_cp014",
+          "name": "ООО Фобос",
+          "kind": "supplier",
+          "account_number": "BY44BPSB30121962750139460000"
+        },
+        {
+          "id": "cp_2000000030_cp005",
+          "name": "ООО Эпсилон",
+          "kind": "supplier",
+          "account_number": "BY97BPSB30121962750139370000"
+        },
+        {
+          "id": "sup_2000000030_c2000000032",
+          "name": "РУП Минскэнерго",
+          "kind": "customer",
+          "account_number": "BY18BPSB30121962223439330121"
         }
       ],
-      "count": 9
+      "count": 18
     }
   },
   {
     "title": "Получатель по номеру своего счёта",
     "request": "POST /bank/v1/counterparties",
     "body": {
-      "account_number": "BY76FINP30127732539698042811"
+      "account_number": "BY97BPSB30121692710539330022"
     },
     "status": 200,
     "response": {
-      "id": "cp_own_acc_reserve",
-      "name": "Свой счёт «Резервный счёт»",
+      "id": "cp_own_acc_2000000030_2",
+      "name": "Свой счёт «Счёт ••0022»",
       "kind": "own",
-      "account_number": "BY76FINP30127732539698042811"
+      "account_number": "BY97BPSB30121692710539330022"
     }
   },
   {
     "title": "Проверка рисков платежа",
     "request": "POST /bank/v1/payments/check",
     "body": {
-      "account_id": "acc_main",
-      "counterparty_id": "cp_landlord",
-      "amount_minor": 10000000,
-      "obligation_id": "obl_rent",
-      "document_ref": "RENT-11"
+      "account_id": "acc_2000000030_1",
+      "counterparty_id": "cp_2000000030_cp007",
+      "amount_minor": 4146000,
+      "obligation_id": "sup_2000000030_bill_1",
+      "document_ref": "INV-30-301"
     },
     "status": 200,
     "response": {
@@ -756,33 +556,33 @@
     }
   },
   {
-    "title": "Черновик платежа по счёту RENT-11",
+    "title": "Черновик платежа по счёту INV-30-301",
     "request": "POST /bank/v1/payments",
     "body": {
-      "account_id": "acc_main",
-      "counterparty_id": "cp_landlord",
-      "amount_minor": 10000000,
-      "obligation_id": "obl_rent",
-      "document_ref": "RENT-11"
+      "account_id": "acc_2000000030_1",
+      "counterparty_id": "cp_2000000030_cp007",
+      "amount_minor": 4146000,
+      "obligation_id": "sup_2000000030_bill_1",
+      "document_ref": "INV-30-301"
     },
     "status": 201,
     "response": {
-      "id": "order_422c60ce-c57c-4488-8175-f9ac60a828b1",
-      "company_id": "co_furniture",
-      "account_id": "acc_main",
-      "counterparty_id": "cp_landlord",
-      "obligation_id": "obl_rent",
-      "document_ref": "RENT-11",
-      "amount_minor": 10000000,
-      "created_at": "2026-12-01T21:48:22.142Z",
+      "id": "order_b08febda-784e-48b8-8aa6-218bb1810950",
+      "company_id": "co_2000000030",
+      "account_id": "acc_2000000030_1",
+      "counterparty_id": "cp_2000000030_cp007",
+      "obligation_id": "sup_2000000030_bill_1",
+      "document_ref": "INV-30-301",
+      "amount_minor": 4146000,
+      "created_at": "2026-12-02T19:08:20.606Z",
       "scheduled_date": null,
       "status": "draft",
-      "idempotency_key": "order_422c60ce-c57c-4488-8175-f9ac60a828b1",
+      "idempotency_key": "order_b08febda-784e-48b8-8aa6-218bb1810950",
       "booked_transaction_id": null,
       "failure_code": null,
-      "counterparty_name": "Демо Аренда",
-      "counterparty_kind": "landlord",
-      "bank_details_ref": "demo_payee_rent",
+      "counterparty_name": "ООО АСТРА",
+      "counterparty_kind": "supplier",
+      "bank_details_ref": "organizers:CP-007",
       "blocked": false,
       "warnings": []
     }
@@ -791,16 +591,16 @@
     "title": "Пакет черновиков",
     "request": "POST /bank/v1/payments/batch",
     "body": {
-      "account_id": "acc_main",
+      "account_id": "acc_2000000030_1",
       "payments": [
         {
-          "account_id": "acc_main",
-          "counterparty_id": "cp_logistics",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "cp_2000000030_cp010",
           "amount_minor": 500000
         },
         {
-          "account_id": "acc_main",
-          "counterparty_id": "cp_tax",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "sup_2000000030_tax",
           "amount_minor": 300000
         }
       ]
@@ -809,80 +609,84 @@
     "response": {
       "orders": [
         {
-          "id": "order_be28acb3-a706-4be1-87e7-1a9adc52898e",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_logistics",
+          "id": "order_9abab8d0-2341-4141-aeba-9c430ce9883c",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "cp_2000000030_cp010",
           "obligation_id": null,
           "document_ref": null,
           "amount_minor": 500000,
-          "created_at": "2026-12-01T21:48:22.149Z",
+          "created_at": "2026-12-02T19:08:20.612Z",
           "scheduled_date": null,
           "status": "draft",
-          "idempotency_key": "order_be28acb3-a706-4be1-87e7-1a9adc52898e",
+          "idempotency_key": "order_9abab8d0-2341-4141-aeba-9c430ce9883c",
           "booked_transaction_id": null,
           "failure_code": null,
-          "counterparty_name": "Демо Логистика",
+          "counterparty_name": "ООО Омикрон",
           "counterparty_kind": "supplier",
-          "bank_details_ref": "demo_payee_logistics",
+          "bank_details_ref": "organizers:CP-010",
           "blocked": false,
-          "warnings": []
+          "warnings": [
+            "Первый платёж этому получателю с выбранного счёта."
+          ]
         },
         {
-          "id": "order_b8ea8706-df98-4eaa-b83f-1ab18776bd66",
-          "company_id": "co_furniture",
-          "account_id": "acc_main",
-          "counterparty_id": "cp_tax",
+          "id": "order_efd64842-fa93-478b-87d6-3711588d9bc1",
+          "company_id": "co_2000000030",
+          "account_id": "acc_2000000030_1",
+          "counterparty_id": "sup_2000000030_tax",
           "obligation_id": null,
           "document_ref": null,
           "amount_minor": 300000,
-          "created_at": "2026-12-01T21:48:22.150Z",
+          "created_at": "2026-12-02T19:08:20.613Z",
           "scheduled_date": null,
           "status": "draft",
-          "idempotency_key": "order_b8ea8706-df98-4eaa-b83f-1ab18776bd66",
+          "idempotency_key": "order_efd64842-fa93-478b-87d6-3711588d9bc1",
           "booked_transaction_id": null,
           "failure_code": null,
-          "counterparty_name": "Условный налоговый получатель",
+          "counterparty_name": "Инспекция МНС по г. Минску",
           "counterparty_kind": "government",
-          "bank_details_ref": "demo_payee_tax",
+          "bank_details_ref": "organizers-supplement:tax",
           "blocked": false,
-          "warnings": []
+          "warnings": [
+            "Первый платёж этому получателю с выбранного счёта."
+          ]
         }
       ],
       "total": 800000,
-      "remaining": 91330000
+      "remaining": 11045000
     }
   },
   {
     "title": "Отмена черновика",
-    "request": "POST /bank/v1/payments/order_422c60ce-c57c-4488-8175-f9ac60a828b1/cancel",
+    "request": "POST /bank/v1/payments/order_b08febda-784e-48b8-8aa6-218bb1810950/cancel",
     "body": null,
     "status": 200,
     "response": {
-      "id": "order_422c60ce-c57c-4488-8175-f9ac60a828b1",
-      "company_id": "co_furniture",
-      "account_id": "acc_main",
-      "counterparty_id": "cp_landlord",
-      "obligation_id": "obl_rent",
-      "document_ref": "RENT-11",
-      "amount_minor": 10000000,
-      "created_at": "2026-12-01T21:48:22.142Z",
+      "id": "order_b08febda-784e-48b8-8aa6-218bb1810950",
+      "company_id": "co_2000000030",
+      "account_id": "acc_2000000030_1",
+      "counterparty_id": "cp_2000000030_cp007",
+      "obligation_id": "sup_2000000030_bill_1",
+      "document_ref": "INV-30-301",
+      "amount_minor": 4146000,
+      "created_at": "2026-12-02T19:08:20.606Z",
       "scheduled_date": null,
       "status": "cancelled",
-      "idempotency_key": "order_422c60ce-c57c-4488-8175-f9ac60a828b1",
+      "idempotency_key": "order_b08febda-784e-48b8-8aa6-218bb1810950",
       "booked_transaction_id": null,
       "failure_code": null,
-      "counterparty_name": "Демо Аренда",
-      "counterparty_kind": "landlord",
-      "bank_details_ref": "demo_payee_rent"
+      "counterparty_name": "ООО АСТРА",
+      "counterparty_kind": "supplier",
+      "bank_details_ref": "organizers:CP-007"
     }
   },
   {
     "title": "Ошибка 400: отрицательная сумма",
     "request": "POST /bank/v1/payments",
     "body": {
-      "account_id": "acc_main",
-      "counterparty_id": "cp_landlord",
+      "account_id": "acc_2000000030_1",
+      "counterparty_id": "cp_2000000030_cp007",
       "amount_minor": -500000
     },
     "status": 400,
@@ -897,7 +701,7 @@
     "title": "Ошибка 400: нет получателя",
     "request": "POST /bank/v1/payments",
     "body": {
-      "account_id": "acc_main",
+      "account_id": "acc_2000000030_1",
       "amount_minor": 500000
     },
     "status": 400,
@@ -910,7 +714,7 @@
   },
   {
     "title": "Ошибка 400: неверная дата в фильтре",
-    "request": "GET /bank/v1/accounts/acc_main/transactions?from=20.11.2026",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/transactions?from=20.11.2026",
     "body": null,
     "status": 400,
     "response": {
@@ -922,7 +726,7 @@
   },
   {
     "title": "Ошибка 403: исполнение без подтверждения клиента",
-    "request": "POST /bank/v1/payments/order_422c60ce-c57c-4488-8175-f9ac60a828b1/execute",
+    "request": "POST /bank/v1/payments/order_b08febda-784e-48b8-8aa6-218bb1810950/execute",
     "body": null,
     "status": 403,
     "response": {
@@ -945,11 +749,11 @@
     }
   },
   {
-    "title": "Ошибка 404: получатель без реквизитов",
+    "title": "Ошибка 404: получателя нет в справочнике",
     "request": "POST /bank/v1/payments",
     "body": {
-      "account_id": "acc_main",
-      "counterparty_id": "cp_retail",
+      "account_id": "acc_2000000030_1",
+      "counterparty_id": "cp_unknown",
       "amount_minor": 500000
     },
     "status": 404,
@@ -964,17 +768,16 @@
     "title": "Ошибка 409: документ уже оплачен",
     "request": "POST /bank/v1/payments",
     "body": {
-      "account_id": "acc_main",
-      "counterparty_id": "cp_wood",
-      "amount_minor": 10000000,
-      "obligation_id": "obl_wood_paid",
-      "document_ref": "WOOD-1111"
+      "account_id": "acc_2000000030_1",
+      "counterparty_id": "cp_2000000030_cp007",
+      "amount_minor": 1450000,
+      "document_ref": "2026124"
     },
     "status": 409,
     "response": {
       "error": {
         "code": "CONFLICT",
-        "message": "Этот счёт уже оплачен или отменён."
+        "message": "В выписке уже есть списание по этому документу."
       }
     }
   },
@@ -982,8 +785,8 @@
     "title": "Ошибка 409: недостаточно средств",
     "request": "POST /bank/v1/payments",
     "body": {
-      "account_id": "acc_main",
-      "counterparty_id": "cp_equipment",
+      "account_id": "acc_2000000030_1",
+      "counterparty_id": "cp_2000000030_cp009",
       "amount_minor": 900000000
     },
     "status": 409,
@@ -996,7 +799,7 @@
   },
   {
     "title": "Ошибка 500: банк недоступен",
-    "request": "GET /bank/v1/accounts/acc_main/balance",
+    "request": "GET /bank/v1/accounts/acc_2000000030_1/balance",
     "body": null,
     "status": 500,
     "response": {

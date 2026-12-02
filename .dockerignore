@@ -6,5 +6,5 @@
 !src/**
 !public/
 !public/**
-!banking-fixtures/
-!banking-fixtures/banking.sqlite
+!data/
+!data/organizers.sqlite

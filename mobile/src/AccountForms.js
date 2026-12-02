@@ -25,7 +25,7 @@ function useSubmit() {
     return [error, submit, setError, code];
 }
 
-export function NewAccountSheet({ onClose, onDone, onPlans }) {
+export function NewAccountSheet({ accountId, onClose, onDone, onPlans }) {
     const styles = useSheetStyles();
     const [name, setName] = useState('');
     const [opening, setOpening] = useState('');
@@ -33,7 +33,8 @@ export function NewAccountSheet({ onClose, onDone, onPlans }) {
     const create = () => submit(async () => {
         const openingMinor = opening.trim() ? parseAmount(opening) : 0;
         if (openingMinor === null) return setError('Начальный остаток — сумма в рублях, например 5000 или 1250,50.');
-        onDone(await post('/api/accounts', { name: name.trim(), openingBalanceMinor: openingMinor }));
+        // The new account goes to the client whose account is open.
+        onDone(await post('/api/accounts', { name: name.trim(), openingBalanceMinor: openingMinor, accountId }));
     });
     return (
         <Sheet title="Новый счёт" onClose={onClose}>

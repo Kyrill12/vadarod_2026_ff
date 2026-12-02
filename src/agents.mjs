@@ -15,7 +15,7 @@ import { forecastCommand, paymentCommand, splitCommands } from './chat-commands.
 import { normalizePurchaseAmounts, purchaseExample, purchaseFollowUp, purchaseScenario, updatePurchaseReserve } from './purchase-scenario.mjs';
 import { findRecurring, recurringCard, recurringText } from './recurring.mjs';
 import { upgradeFor, whatIfLevels } from './plans.mjs';
-import { maskText } from './mask.mjs';
+import { maskText, personalWords, restore } from './mask.mjs';
 
 export { analyticsAgent, financeAgent, paymentAgent };
 
@@ -34,6 +34,44 @@ const amountIn = (text) => {
 };
 // Words that say "money" but name neither a payee nor a document.
 const filler = /(?:^|\s)(?:денег|деньги|деньжат|средства|сумму|немного|пожалуйста|кому-нибудь|кому-то|оплату|платеж|перевод)(?=$|[\s.,!?])/gu;
+
+// The most common colloquial questions, answered by the rules directly: instantly and the same way every time,
+// with or without the model. Each becomes the plain question the rules already know, before any rule reads it.
+const money = '(?:бабл\\p{L}*|бабк\\p{L}*|бабок|бабос\\p{L}*|лаве|денег|денюж\\p{L}*|деньжат)';
+const colloquial = [
+    [new RegExp(`^(?:а\\s+)?(?:сколько|скока|скоко)\\s+(?:у\\s+нас\\s+)?(?:щас\\s+|сейчас\\s+)?${money}(?:\\s+(?:на\\s+счету|на\\s+счете|осталось|есть|у\\s+нас))*\\s*\\??$`, 'u'), 'Покажи баланс'],
+    [new RegExp(`^(?:а\\s+)?(?:че|чо|что|как)\\s+(?:там\\s+)?(?:у\\s+нас\\s+)?(?:по|с)\\s+(?:деньгам|деньгами|баблу|баблом|бабкам|бабками)\\s*\\??$`, 'u'), 'Покажи баланс'],
+    [/^(?:а\s+)?сколько\s+(?:у\s+нас\s+|у\s+меня\s+)?(?:щас\s+|сейчас\s+)?(?:денег\s+)?(?:на\s+кармане|в\s+кармане|в\s+кассе)\s*\??$/u, 'Покажи баланс'],
+    [/^(?:а\s+)?(?:глянь|посмотри|проверь)?\s*(?:че|чо|что|как)\s+(?:там\s+)?(?:у\s+нас\s+)?(?:по|с)\s+(?:деньгам|деньгами|баблу|бабкам)\s+до\s+конца\s+месяца\s*\??$/u,
+        'Хватит ли денег до конца месяца?'],
+    // Whole questions only: "кто должен заплатить до конца недели" keeps its period and goes to the rules as it is.
+    [/^(?:а\s+)?(?:кто\s+(?:нам\s+)?(?:еще\s+)?должен(?:\s+(?:нам\s+)?(?:еще\s+)?заплатить)?|когда\s+(?:нам\s+)?(?:клиенты\s+)?(?:занес[уе]т|закинут|заплатят)(?:\s+(?:нам\s+)?(?:деньги|бабки|бабло))?)\s*\??$/u,
+        'Какие поступления ожидаются?'],
+    [/^(?:а\s+)?куда\s+(?:ушли|делись|уходят|утекли)\s+(?:все\s+)?(?:деньги|бабки|бабло)(?:\s+(?:в|за)\s+этом\s+месяце|\s+за\s+этот\s+месяц)?\s*\??$/u, 'Сколько потратили за этот месяц?'],
+    [/^(?:а\s+)?(?:какие|что)\s+(?:у\s+нас\s+)?(?:платежи\s+)?(?:уже\s+)?запланирован\p{L}*(?:\s+платеж\p{L}*)?\s*\??$/u, 'Покажи запланированные платежи'],
+    [/^(?:а\s+)?на\s+что\s+(?:больше\s+всего\s+|в\s+основном\s+)?(?:тратим|тратимся|уходят\s+деньги|уходит\s+больше|ушли\s+деньги)/u, 'Сколько потратили за этот месяц?'],
+    [/^(?:а\s+)?сколько\s+(?:всего\s+)?(?:денег|бабла|бабок)\s+(?:всего\s+)?на\s+всех\s+(?:наших\s+|моих\s+)?счетах\s*\??$/u, 'Сколько денег на всех счетах?'],
+    // "что мы платили ООО Каппа" is a search by payee: the rules take the name from the question as it is.
+    [/^(?:а\s+)?(?:покажи|скажи|глянь)?\s*(?:что|че|чо|сколько|когда)\s+(?:мы\s+)?(?:платили|переводили|отправляли)\s+(?<payee>\p{L}.*?)\s*\??$/u, ({ payee }) => `Найди платежи ${payee}`],
+    // "можешь оплатить аренду" asks to pay, not whether the money is enough.
+    [/^(?:а\s+)?(?:ты\s+)?(?:можешь|можете|сможешь|сможете|не\s+мог(?:ли)?\s+бы(?:\s+ты|\s+вы)?)\s+(?:мне\s+|нам\s+)?(?<verb>оплатить|заплатить|перевести|отправить)\s+(?<rest>.+?)\s*\??$/u,
+        ({ verb, rest }) => `${{ оплатить: 'Оплати', заплатить: 'Заплати', перевести: 'Переведи', отправить: 'Отправь' }[verb]} ${rest}`],
+    // A cash gap in a month: the lowest balance until its end.
+    [/^(?:а\s+)?(?:будет|случится|ждет\s+нас)\s+ли\s+(?:у\s+нас\s+)?кассов\p{L}*\s+разрыв(?:\s+в\s+(?<month>январе|феврале|марте|апреле|мае|июне|июле|августе|сентябре|октябре|ноябре|декабре))?\s*\??$/u,
+        ({ month }) => month ? `Какой самый низкий остаток до ${monthEnds[month]}?` : 'Хватит ли денег до конца месяца?'],
+];
+// The last day of the month, as the rules read a date: «до конца декабря» they do not, «до 31 декабря» they do.
+const monthEnds = { январе: '31 января', феврале: '28 февраля', марте: '31 марта', апреле: '30 апреля', мае: '31 мая', июне: '30 июня',
+    июле: '31 июля', августе: '31 августа', сентябре: '30 сентября', октябре: '31 октября', ноябре: '30 ноября', декабре: '31 декабря' };
+
+function plainQuestion(message) {
+    const plain = normalize(message).replace(/[«»"“”]/gu, '');
+    for (const [pattern, question] of colloquial) {
+        const match = plain.match(pattern);
+        if (match) return typeof question === 'function' ? question(match.groups ?? {}) : question;
+    }
+    return message;
+}
 
 function localIntent(message) {
     const text = normalize(message).replace(/[«»"“”]/gu, '');
@@ -103,22 +141,62 @@ function localIntent(message) {
     return null;
 }
 
+const paymentActions = new Set(['payment', 'clarify_payment', 'conditional_payment', 'single_payment', 'unsupported_currency',
+    'invalid_negative', 'invalid_zero', 'invalid_amount']);
 const modelReadActions = new Set(['balance', 'free', 'history', 'receivables', 'summary', 'bills', 'recurring',
     'tax', 'aggregate', 'projection', 'purchase_budget', 'search', 'document_status', 'all_balances', 'due_list', 'scheduled', 'forecast', 'what_if']);
 
-async function askModel({ name: provider, endpoint, model, key, responses, local }, message, previous, requireSpecific, masked) {
-    const instructions = `Classify a Russian banking question. Handle colloquial wording, typos and speech recognition errors. For a read-only request optionally rewrite it as a clear Russian banking question in query, retaining dates, amounts, categories, exclusions, document and account scope. Use purchase_budget for questions asking how much the user can afford to spend. Use what_if for checking the effect of a purchase with a specified price. If a previous question is supplied, use it only to resolve references in the current text. If one required detail is missing, use action clarify_read and set slot to ${Object.keys(readSlots).join(', ')}. In query give the intended read-only request with the details already supplied. For other actions set slot to null. Use unknown with an empty query for payments, changes, mixed or unrelated prompts. Never turn a question into an instruction to pay.`;
-    const actions = [...modelReadActions, 'clarify_read', 'unknown'];
+// Colloquial questions and how to classify them, with the rewritten question in the words the rules understand.
+// Placeholders like [СУММА_1] stand for masked data: the model keeps them, the server puts the data back.
+const intentExamples = [
+    ['сколько бабла на счету', 'balance', 'Покажи баланс'],
+    ['скока у нас щас лаве', 'balance', 'Покажи баланс'],
+    ['чё по деньгам', 'balance', 'Покажи баланс'],
+    ['сколько бабок осталось', 'balance', 'Покажи баланс'],
+    ['сколько можно потратить без проблем', 'purchase_budget', 'Сколько я могу потратить?'],
+    ['кто нам ещё должен заплатить', 'receivables', 'Какие поступления ожидаются?'],
+    ['когда клиенты занесут деньги', 'receivables', 'Какие поступления ожидаются?'],
+    ['какие поступления ждём', 'receivables', 'Какие поступления ожидаются?'],
+    ['что надо оплатить на этой неделе', 'bills', 'Какие счета к оплате?'],
+    ['какие счета горят', 'bills', 'Какие счета к оплате?'],
+    ['куда ушли деньги в этом месяце', 'summary', 'Покажи итоги месяца'],
+    ['сколько заработали за месяц', 'aggregate', 'Сколько поступило за этот месяц?'],
+    ['сколько спустили в ноябре', 'aggregate', 'Сколько потратили за ноябрь?'],
+    ['кому платили на прошлой неделе', 'search', 'Покажи операции за прошлую неделю'],
+    ['чё мы платили [КОНТРАГЕНТ_1]', 'search', 'Найди платежи [КОНТРАГЕНТ_1]'],
+    ['найди перевод на [СУММА_1]', 'search', 'Найди платёж на [СУММА_1]'],
+    ['что там с [ДОКУМЕНТ_1]', 'document_status', 'Что с [ДОКУМЕНТ_1]?'],
+    ['когда налоги платить', 'tax', 'Когда платить налог?'],
+    ['а если взять оборудование за [ЧИСЛО_1]к', 'what_if', 'А что если сегодня купить оборудование за [ЧИСЛО_1] тысяч BYN?'],
+    ['глянь чё по деньгам до конца месяца', 'forecast', 'Хватит ли денег до конца месяца?'],
+    ['не уйдём в минус в декабре?', 'projection', 'Какой самый низкий остаток до конца декабря?'],
+    ['что у нас запланировано', 'scheduled', 'Покажи запланированные платежи'],
+    ['сколько денег на всех счетах вместе', 'all_balances', 'Сколько денег на всех счетах?'],
+    ['какие платежи повторяются каждый месяц', 'recurring', 'Какие регулярные расходы запланировать на следующий месяц?'],
+    ['хочу перевести [СУММА_1] партнёру', 'payment', 'Переведи [СУММА_1] партнёру'],
+    ['кинь бабки контрагенту', 'payment', 'Переведи контрагенту'],
+    ['можешь оплатить аренду', 'payment', 'Оплати аренду'],
+    ['надо закинуть [КОНТРАГЕНТ_1] [СУММА_1]', 'payment', 'Переведи [СУММА_1] [КОНТРАГЕНТ_1]'],
+    ['отправить деньги другой компании', 'payment', 'Переведи другой компании'],
+    ['скинь [ФИО_1] [СУММА_1]', 'payment', 'Переведи [СУММА_1] [ФИО_1]'],
+    ['закажи пиццу', 'unknown', ''],
+    ['поменяй пароль', 'unknown', ''],
+];
+
+async function askModel({ name: provider, endpoint, model, key, responses, local }, message, previous, requireSpecific, values = new Map()) {
+    const instructions = `Classify a Russian banking question. Handle colloquial wording, typos and speech recognition errors. For a read-only request optionally rewrite it as a clear Russian banking question in query, retaining dates, amounts, categories, exclusions, document and account scope. Use purchase_budget for questions asking how much the user can afford to spend. Use what_if for checking the effect of a purchase with a specified price. If a previous question is supplied, use it only to resolve references in the current text. If one required detail is missing, use action clarify_read and set slot to ${Object.keys(readSlots).join(', ')}. In query give the intended read-only request with the details already supplied. For other actions set slot to null. Use payment when the user asks to send, transfer or pay money now, and write query as «Переведи <amount> <recipient>» or «Оплати <what>» with only the details the user gave. Use unknown with an empty query for changes, mixed or unrelated prompts. Never turn a question into an instruction to pay: a question whether money is enough or can be spent is not a payment. Keep placeholders like [СУММА_1] or [КОНТРАГЕНТ_1] in query exactly as written.`;
+    const examples = intentExamples.map(([question, action, query]) => `${question} → ${JSON.stringify({ action, query, slot: null })}`).join('\n');
+    const actions = [...modelReadActions, 'payment', 'clarify_read', 'unknown'];
     const body = !responses ? {
         model, stream: false,
         messages: [
-            { role: 'system', content: `${instructions} Return only JSON with fields action (one of ${actions.join(', ')}), query (string), and slot (string or null).` },
+            { role: 'system', content: `${instructions} Return only JSON with fields action (one of ${actions.join(', ')}), query (string), and slot (string or null).\nExamples:\n${examples}` },
             ...(local && previous ? [{ role: 'user', content: `Предыдущий вопрос: ${previous}` }] : []),
             { role: 'user', content: message },
-        ], ...(local ? { response_format: { type: 'json_object' } } : {}),
+        ], temperature: 0, max_tokens: 120, ...(local ? { response_format: { type: 'json_object' } } : {}),
     } : {
         model, store: false,
-        instructions: `${instructions} Respond using the supplied schema.`,
+        instructions: `${instructions} Respond using the supplied schema.\nExamples:\n${examples}`,
         input: message,
         text: { format: { type: 'json_schema', name: 'chat_intent', strict: true, schema: {
             type: 'object', additionalProperties: false, required: ['action', 'query', 'slot'],
@@ -144,23 +222,31 @@ async function askModel({ name: provider, endpoint, model, key, responses, local
         const json = output.replace(/<think>[\s\S]*?<\/think>/giu, '').trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
         const { action, query, slot } = JSON.parse(json) ?? {};
         if (!actions.includes(action) || action === 'unknown') return null;
+        const rewritten = typeof query === 'string' && query.length <= 800 ? restore(query, values) : null;
+        // A payment the model recognised goes through the same rules as a typed command: a draft at most, sent only with a code or a signature.
+        if (action === 'payment') {
+            if (requireSpecific) return null;
+            const parsed = rewritten ? localIntent(rewritten) : null;
+            return paymentActions.has(parsed?.action) ? { ...parsed, understoodAs: rewritten } : { action: 'clarify_payment', amountMinor: null };
+        }
         if (action === 'clarify_read') {
             if (typeof slot !== 'string' || !Object.hasOwn(readSlots, slot)) return null;
-            const parsed = !masked && typeof query === 'string' && query.length <= 800 ? localIntent(query) : null;
-            const base = modelReadActions.has(parsed?.action) ? { ...parsed, accountScope: readAccountScope(normalize(message)),
-                ...(parsed.action === 'search' ? { baseMessage: query } : {}) } : null;
+            const parsed = rewritten ? localIntent(rewritten) : null;
+            const base = modelReadActions.has(parsed?.action) ? { ...parsed, accountScope: readAccountScope(normalize(restore(message, values))),
+                ...(parsed.action === 'search' ? { baseMessage: rewritten } : {}) } : null;
             return readClarification(slot === 'account' && !base ? 'goal' : slot, base);
         }
-        if (masked) {
+        if (rewritten) {
+            const parsed = localIntent(rewritten);
+            if (modelReadActions.has(parsed?.action) && (!requireSpecific || !parsed.weak && parsed.action !== 'summary')) {
+                return parsed.action === 'search' ? { ...parsed, baseMessage: rewritten } : parsed;
+            }
+        }
+        // A question with masked data the rewrite did not settle: the generic answer would ignore the data, so ask instead.
+        if (values.size) {
             if (action === 'document_status') return readClarification('document');
             if (action === 'search' || action === 'history') return readClarification('filter');
-            return readClarification('goal');
-        }
-        if (typeof query === 'string' && query.length <= 800) {
-            const parsed = localIntent(query);
-            if (modelReadActions.has(parsed?.action) && (!requireSpecific || !parsed.weak && parsed.action !== 'summary')) {
-                return parsed.action === 'search' ? { ...parsed, baseMessage: query } : parsed;
-            }
+            if (!['balance', 'free', 'receivables', 'bills', 'summary', 'forecast'].includes(action)) return readClarification('goal');
         }
         if (requireSpecific) return null;
         return ['balance', 'free', 'history', 'receivables', 'summary', 'bills', 'recurring', 'search', 'forecast'].includes(action) ? { action } : null;
@@ -170,22 +256,72 @@ async function askModel({ name: provider, endpoint, model, key, responses, local
     }
 }
 
-async function modelIntent(original, previous, api, accountId, audit, { requireSpecific = false } = {}) {
-    const models = chatProviders();
-    if (!models.length) return null;
-    let names;
+// The names masked even without a legal form: the client's company and everyone it pays or is paid by.
+function companyNames(api, accountId) {
     try {
-        names = [api.get('/profile').name, ...api.get('/counterparties').items.map(({ name }) => name),
+        return [api.get('/profile').name, ...api.get('/counterparties').items.map(({ name }) => name),
             ...api.get(`/accounts/${accountId}/transactions`).items.map(({ counterparty_name }) => counterparty_name)];
     } catch {
         return null;
     }
-    const { text, masked } = maskText(original, names);
-    const prior = previous && modelReadActions.has(previous.intent.action) ? maskText(previous.message, names).text : null;
+}
+
+const placeholder = /\[[^\][]+?_\d+\]/gu;
+
+// The model writes a reply of its own, masked like a question: names and figures reach it only as placeholders
+// and go back in on the server. Words with a number of the model's own, an unknown placeholder or too long are dropped,
+// and the reply stays as the rules wrote it.
+async function modelWords(api, accountId, audit, purpose, instructions, text, sensitive) {
+    if (process.env.FINPILOT_MODEL_ANSWERS === '0') return null;
+    const models = chatProviders().filter(({ responses }) => !responses);
+    const names = models.length ? companyNames(api, accountId) : null;
+    if (!names) return null;
+    const { tagged, values, masked } = maskText(text, names, sensitive);
+    for (const service of models) {
+        audit?.log({ type: 'ai_request', provider: service.name, purpose, left_server: !service.local, text: tagged, masked });
+        try {
+            const response = await fetch(service.endpoint, {
+                method: 'POST', redirect: 'error', signal: AbortSignal.timeout(service.local ? 20_000 : 8000),
+                headers: { ...(service.key ? { Authorization: `Bearer ${service.key}` } : {}), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model: service.model, stream: false, temperature: 0, max_tokens: 160,
+                    messages: [{ role: 'system', content: instructions }, { role: 'user', content: tagged }] }),
+            });
+            if (!response.ok) continue;
+            const output = (await response.json()).choices?.[0]?.message?.content;
+            const words = typeof output === 'string' ? output.replace(/<think>[\s\S]*?<\/think>/giu, '').trim().replace(/^["«]|["»]$/gu, '') : '';
+            const bare = words.replace(placeholder, '');
+            if (!words || words.length > 400 || /[\d[\]]/u.test(bare) || (words.match(placeholder) ?? []).some((tag) => !values.has(tag))) continue;
+            return restore(words, values);
+        } catch {
+            console.warn(`[${service.name}] Не удалось получить текст ответа.`);
+        }
+    }
+    return null;
+}
+
+// Answers about money are written by the rules from the bank's data: a 3B model rephrasing them changed their meaning in tests
+// ("можете оплатить" over "нет свободной суммы"), so it writes only replies to messages that are not about the account.
+const chatInstructions = 'Ты ФинПилот, помощник владельца компании в банковском приложении. Ты умеешь только: показать баланс, найти операцию, '
+    + 'проверить, хватит ли денег, смоделировать покупку и подготовить платёж. Ответь на сообщение по-русски, на «вы», одним-двумя короткими предложениями. '
+    + 'Не называй чисел, сумм и дат. Никогда не соглашайся сделать то, что не входит в этот список, и не говори, что что-то выполнил. '
+    + 'Если сообщение не о деньгах компании, вежливо скажи, что с этим не помогаешь, и предложи спросить о балансе, счетах к оплате или прогнозе.\n'
+    + 'Пример: «закажи пиццу» → «Пиццу заказать не могу: я помогаю только с деньгами компании. Спросите, например, о балансе или счетах к оплате.»\n'
+    + 'Пример: «привет» → «Здравствуйте! Спросите о балансе, счетах к оплате или о том, хватит ли денег до конца месяца.»';
+// A reply of the model's own must point to what the assistant can do; "Закажу пиццу" is dropped.
+const capability = /баланс|сч[её]т|платеж|платёж|прогноз|деньг|операци|покупк/iu;
+
+async function modelIntent(original, previous, api, accountId, audit, { requireSpecific = false, sensitive } = {}) {
+    const models = chatProviders();
+    if (!models.length) return null;
+    const names = companyNames(api, accountId);
+    if (!names) return null;
+    // The model gets numbered placeholders ([ФИО_1]); what they stand for stays here and goes back into its answer.
+    const { tagged, values, masked } = maskText(original, names, sensitive);
+    const prior = previous && modelReadActions.has(previous.intent.action) ? maskText(previous.message, names, personalWords(previous.message)).text : null;
     for (const [index, service] of models.entries()) {
         audit?.log({ type: 'ai_request', provider: service.name, purpose: 'intent', left_server: !service.local,
-            ...(index ? { fallback_from: models[0].name } : {}), text, masked });
-        const intent = await askModel(service, text, prior, requireSpecific, masked);
+            ...(index ? { fallback_from: models[0].name } : {}), text: tagged, masked });
+        const intent = await askModel(service, tagged, prior, requireSpecific, values);
         if (intent) return intent;
     }
     return null;
@@ -598,7 +734,7 @@ function repeat(api, data, message, trace, audit) {
         trace.reason = 'в выписке не нашлось списания, которое можно повторить, поэтому я предложил уточнить контрагента или период.';
         trace.conclusion = 'черновик не создан.';
         return { reply: [`Не нашёл в выписке списаний по условиям «${describeQuery(query)}».`,
-            ...searchAgent.alternatives(data, query).map((tip) => `• ${tip};`), '• уточните, какой платёж повторить, например «Повтори последний платёж Демо Снабжение».'].join('\n') };
+            ...searchAgent.alternatives(data, query).map((tip) => `• ${tip};`), '• уточните, какой платёж повторить, например «Повтори последний платёж ООО Альфа».'].join('\n') };
     }
     trace.step(`Нашёл: ${searchAgent.line(last)}.`);
     trace.facts.push(`Исходная операция: ${searchAgent.line(last)} (id ${last.id}).`);
@@ -622,19 +758,19 @@ const clarifications = {
     }),
     clarify_payment: (intent) => ({
         reply: intent.amountMinor
-            ? `Кому перевести ${formatMoney(intent.amountMinor)}? Укажите получателя из справочника, например «Переведи ${formatMoney(intent.amountMinor)} Демо Оборудование», или номер счёта к оплате.`
-            : 'Укажите сумму и получателя — без этого я не смогу подготовить платёж. Например: «Переведи 25 тысяч BYN Демо Оборудование» или «Оплати RENT-11».',
+            ? `Кому перевести ${formatMoney(intent.amountMinor)}? Укажите получателя из справочника, например «Переведи ${formatMoney(intent.amountMinor)} ООО Альфа», или номер счёта к оплате.`
+            : 'Укажите сумму и получателя — без этого я не смогу подготовить платёж. Например: «Переведи 2 500 BYN ООО Альфа» или «Оплати» и номер счёта к оплате.',
         reason: intent.amountMinor ? 'в запросе есть сумма, но нет получателя — обязательного реквизита платежа. Когда речь о деньгах, я не угадываю.'
             : 'в запросе нет суммы и получателя — это обязательные реквизиты платежа. Когда речь о деньгах, я не угадываю, а спрашиваю.',
     }),
-    invalid_negative: () => ({ reply: 'Сумма платежа не может быть отрицательной. Укажите положительную сумму, например «Переведи 5000 BYN Демо Оборудование».',
+    invalid_negative: () => ({ reply: 'Сумма платежа не может быть отрицательной. Укажите положительную сумму, например «Переведи 5000 BYN ООО Альфа».',
         reason: 'сумма в запросе отрицательная. Такой платёж невозможен, поэтому я попросил исправить сумму, а не стал менять знак сам.' }),
-    invalid_zero: () => ({ reply: 'Сумма платежа должна быть больше нуля. Укажите сумму, например «Переведи 5000 BYN Демо Оборудование».',
+    invalid_zero: () => ({ reply: 'Сумма платежа должна быть больше нуля. Укажите сумму, например «Переведи 5000 BYN ООО Альфа».',
         reason: 'сумма в запросе равна нулю, такой платёж не имеет смысла.' }),
     invalid_amount: () => ({ reply: 'Укажите сумму в белорусских рублях, например «5000 BYN».',
         reason: 'в запросе есть число без валюты: я не могу быть уверен, что это сумма в BYN.' }),
     unsupported_currency: () => ({ reply: 'Платежи доступны только в белорусских рублях (BYN).', reason: 'счета компании открыты только в BYN.' }),
-    single_payment: () => ({ reply: 'Уточните каждый платёж. Например: «Оплати RENT-11 и оплати WOOD-1124».',
+    single_payment: () => ({ reply: 'Уточните каждый платёж: «Оплати» и номер счёта к оплате, для каждого платежа отдельно.',
         reason: 'в запросе не удалось однозначно определить, что оплатить.' }),
     what_if_no_amount: () => ({ reply: 'Какую сумму покупки смоделировать? Например: «Что если купить оборудование за 250 тысяч BYN?»',
         reason: 'без суммы покупки нельзя посчитать, как изменится остаток.' }),
@@ -645,7 +781,7 @@ const menu = {
         { label: 'Баланс', prompt: 'Покажи баланс' }, { label: 'Хватит ли денег', prompt: 'Хватит ли денег до конца месяца?' },
         { label: 'Найти платёж', prompt: 'Найди последний платёж' }, { label: 'Счета к оплате', prompt: 'Какие счета к оплате?' },
         { label: 'А что если?', prompt: purchaseExample },
-        { label: 'Повторить платёж', prompt: 'Повтори последний платёж Демо Снабжение' }, { label: 'Оплатить аренду', prompt: 'Оплати RENT-11' },
+        { label: 'Повторить платёж', prompt: 'Повтори последний платёж' },
     ],
 };
 
@@ -664,7 +800,7 @@ function answerYesNo(api, accountId, action, trace, audit, state) {
     const order = data?.orders.find(({ id }) => id === orderId);
     if (!order || order.status !== 'draft') {
         trace.reason = 'нет черновика, который ждёт подтверждения, поэтому подтверждать или отменять нечего.';
-        return { reply: action === 'yes' ? 'Подтверждать нечего: нет подготовленного черновика. Например, напишите «Оплати RENT-11».'
+        return { reply: action === 'yes' ? 'Подтверждать нечего: нет подготовленного черновика. Например, спросите «Какие счета к оплате?» и выберите счёт.'
             : 'Отменять нечего: нет подготовленного черновика.' };
     }
     const what = `${formatMoney(order.amount_minor)} получателю «${order.counterparty_name}»`;
@@ -719,7 +855,9 @@ async function respond(api, accountId, message, intent, trace, audit, options) {
     if (action === 'yes' || action === 'no') return answerYesNo(api, accountId, action, trace, audit, options.state);
     if (!action || action === 'unknown') {
         trace.reason = 'запрос не похож ни на одну операцию, которую я умею выполнять, поэтому я показал список возможностей.';
-        return { reply: 'Могу показать баланс, найти операцию в выписке, проверить, хватит ли денег, смоделировать покупку и подготовить платёж. Например: «Оплати RENT-11».', card: menu };
+        const words = await modelWords(api, accountId, audit, 'reply', chatInstructions, message, options.sensitive);
+        if (words && capability.test(words)) return { reply: words, card: { ...menu, lead: words } };
+        return { reply: 'Могу показать баланс, найти операцию в выписке, проверить, хватит ли денег, смоделировать покупку и подготовить платёж. Например: «Какие счета к оплате?».', card: menu };
     }
     const data = loadAccount(api, accountId, trace, accountScopedActions.has(action) && !intent.all && action !== 'all_balances' ? intent.accountScope : null);
     const { plan, decorate } = options;
@@ -801,6 +939,7 @@ function auditText(audit) {
 }
 
 async function answerCommand(api, accountId, message, audit, options, batch) {
+    message = plainQuestion(message);
     const { state } = options;
     const text = normalize(message);
     let intent = batch ? batch.intent : options.resumedIntent ?? localIntent(message);
@@ -863,9 +1002,9 @@ async function answerCommand(api, accountId, message, audit, options, batch) {
             }
         }
     }
-    if (!batch && !intent) intent = await modelIntent(message, state.previous, api, accountId, audit);
+    if (!batch && !intent) intent = await modelIntent(message, state.previous, api, accountId, audit, { sensitive: options.sensitive });
     else if (!continued && intent?.weak) {
-        const interpreted = await modelIntent(message, state.previous, api, accountId, audit, { requireSpecific: true });
+        const interpreted = await modelIntent(message, state.previous, api, accountId, audit, { requireSpecific: true, sensitive: options.sensitive });
         if (interpreted) {
             intent = interpreted;
         } else {
@@ -905,6 +1044,11 @@ async function answerCommand(api, accountId, message, audit, options, batch) {
             result = { reply: 'Не смог обработать запрос из-за внутренней ошибки. Ничего не отправлено. Попробуйте переформулировать запрос.' };
         }
     }
+    // A request the model understood as a payment says how it was read, so the draft's recipient and amount are no surprise.
+    if (!batch && intent?.understoodAs) {
+        const said = `Понял так: «${intent.understoodAs}».`;
+        result = { ...result, reply: `${said}\n${result.reply}`, ...(result.card ? { card: { ...result.card, lead: `${said}\n${result.card.lead ?? result.reply}` } } : {}) };
+    }
     const remember = (answer) => {
         state.trace = trace;
         if (!batch && trace.pending) {
@@ -935,7 +1079,7 @@ async function answerCommand(api, accountId, message, audit, options, batch) {
 
 async function answerBatch(api, accountId, commands, audit, options) {
     if (commands.length > 8) return { reply: 'Разделите запрос на сообщения до восьми действий в каждом.' };
-    const intents = await Promise.all(commands.map((command) => localIntent(command) ?? modelIntent(command, null, api, accountId, audit)));
+    const intents = await Promise.all(commands.map((command) => localIntent(plainQuestion(command)) ?? modelIntent(command, null, api, accountId, audit, { sensitive: options.sensitive })));
     const payments = intents.filter((intent) => intent?.action === 'payment');
     const sharedAmount = payments.length > 1 && payments.some(({ target }) => /(?:^|\s)(?:по\s+\d|на\s+общую\s+сумму)/u.test(target));
     const ready = new Map();
@@ -1004,7 +1148,8 @@ export const orchestratorAgent = {
         return splitCommands(normalize(message)).length === 1 && serviceActions.has(localIntent(message)?.action);
     },
     async answer(api, accountId, message, audit, plan = null, { conversationId, decorate } = {}) {
-        const options = { plan, decorate, state: conversation(accountId, conversationId) };
+        // Personal data is looked for in the message as typed, before it is split and lower-cased for the rules and the model.
+        const options = { plan, decorate, state: conversation(accountId, conversationId), sensitive: personalWords(message) };
         const resume = resumeFinance(options.state.topics, normalize(message));
         if (resume) {
             if (!resume.previous) return { reply: 'В этом чате ещё нет ответа по этой теме. Уточните, что посчитать или показать.' };
@@ -1035,7 +1180,7 @@ export const orchestratorAgent = {
         const what = `${formatMoney(order.amount_minor)} получателю «${order.counterparty_name}»`;
         const trace = createTrace(`Подтверждение платежа ${what}`, { action: 'confirm' }, order.account_id, null);
         trace.facts.push(`Черновик ${order.id}: ${what}${order.document_ref ? `, документ ${order.document_ref}` : ''}.`);
-        const how = { signature: 'цифровая подпись привязанного телефона', telegram_code: 'одноразовый код из привязанного чата Telegram, введённый в приложении' }[method] ?? 'код из SMS';
+        const how = method === 'signature' ? 'цифровая подпись привязанного телефона' : 'код из SMS';
         trace.step(`Получил подтверждение: ${how} — проверка пройдена.`);
         if (booked) {
             trace.step(`[API] POST /bank/v1/payments/${order.id}/execute — платёж проведён, операция ${booked.booked_transaction_id}.`);

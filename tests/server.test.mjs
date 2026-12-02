@@ -1,43 +1,16 @@
-// The server end to end with a stand-in for api.telegram.org: payment codes, the Telegram bot, masking and /api/v1.
-// The bank is a fresh copy of banking-fixtures in a temp folder; nothing touches .local.
+// The server end to end on the organisers' clients: the client list, payment confirmation by SMS code, masking and /api/v1.
+// The bank is a fresh copy of data/organizers.sqlite in a temp folder, made by the server itself; nothing touches .local.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdtempSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { hideAccount, hideName, hideRef, maskText } from '../src/mask.mjs';
+import { maskText, personalWords } from '../src/mask.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// Records what the bot sends and lets the test press buttons and send messages.
-const updates = [];
-const sent = [];
-let waiters = [];
-const telegram = createServer(async (request, response) => {
-    let text = '';
-    for await (const chunk of request) text += chunk;
-    const body = text ? JSON.parse(text) : {};
-    const reply = (value) => response.end(JSON.stringify(value));
-    if (!request.url.startsWith('/bottest-token/')) return reply({ ok: false, description: 'Unauthorized' });
-    const method = request.url.split('/').pop();
-    if (method === 'getMe') return reply({ ok: true, result: { id: 1, is_bot: true, username: 'finpilot_test_bot' } });
-    if (method === 'getUpdates') {
-        const ready = () => updates.filter((update) => update.update_id >= (body.offset ?? 0));
-        if (!ready().length) await new Promise((resolve) => { waiters.push(resolve); setTimeout(resolve, 500); });
-        return reply({ ok: true, result: ready() });
-    }
-    sent.push({ method, ...body });
-    return reply({ ok: true, result: method === 'sendMessage' ? { message_id: sent.length, chat: { id: body.chat_id } } : true });
-});
-function push(update) {
-    updates.push({ update_id: updates.length + 1, ...update });
-    waiters.splice(0).forEach((resolve) => resolve());
-}
-const press = (data) => push({ callback_query: { id: `cb${updates.length}`, from: { id: 111 }, message: { message_id: 0, chat: { id: 111 } }, data } });
 async function waitFor(check, what) {
     for (let tries = 0; tries < 60; tries += 1) {
         const found = await check();
@@ -54,41 +27,56 @@ async function call(method, path, body, headers = {}) {
         body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: response.status, body: await response.json().catch(() => null) };
 }
-const draft = async (message) => (await call('POST', '/api/chat', { message, accountId: 'acc_main' })).body.order;
-const status = async (id) => (await call('GET', '/api/dashboard?account=acc_main')).body.orders.find((order) => order.id === id)?.status;
-const codeFromBot = () => sent.filter((entry) => /Код подтверждения/.test(entry.text ?? '')).at(-1)?.text.match(/<tg-spoiler>(\d{6})<\/tg-spoiler>/)?.[1];
+// ОАО НЕФТЕХИМ, ИП Петров and ИП Васин: their first accounts.
+const neftekhim = 'acc_2000000030_1';
+const petrov = 'acc_2000000021_1';
+const vasin = 'acc_2000000020_1';
+const draft = async (message, accountId) => (await call('POST', '/api/chat', { message, accountId })).body.order;
+const status = async (id, accountId) => (await call('GET', `/api/dashboard?account=${accountId}`)).body.orders.find((order) => order.id === id)?.status;
 
 before(async () => {
-    await new Promise((resolve) => telegram.listen(0, '127.0.0.1', resolve));
     const folder = mkdtempSync(join(tmpdir(), 'finpilot-server-'));
-    copyFileSync(join(root, 'banking-fixtures', 'banking.sqlite'), join(folder, 'banking.sqlite'));
     const port = 4300 + Math.floor(Math.random() * 500);
     base = `http://127.0.0.1:${port}`;
     const env = { ...process.env, PORT: String(port), FINPILOT_DB: join(folder, 'banking.sqlite'), FINPILOT_PLAN: join(folder, 'plan.json'),
-        FINPILOT_TELEGRAM_TOKEN: 'test-token', FINPILOT_TELEGRAM_API: `http://127.0.0.1:${telegram.address().port}`,
         FINPILOT_LLM_URL: 'http://127.0.0.1:1', FINPILOT_STT_URL: 'http://127.0.0.1:1' };
-    for (const name of ['AIAI_API_KEY', 'OPENAI_API_KEY', 'FINPILOT_LAN', 'FINPILOT_PUBLIC_ORIGIN', 'FINPILOT_API_TOKEN', 'FINPILOT_ACCESS_TOKEN', 'FINPILOT_SMS_PREVIEW']) delete env[name];
+    for (const name of ['FINPILOT_FIXTURE', 'AIAI_API_KEY', 'OPENAI_API_KEY', 'FINPILOT_LAN', 'FINPILOT_PUBLIC_ORIGIN', 'FINPILOT_API_TOKEN', 'FINPILOT_ACCESS_TOKEN', 'FINPILOT_SMS_PREVIEW']) delete env[name];
     server = spawn(process.execPath, [join(root, 'src', 'server.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let log = '';
     server.stdout.on('data', (chunk) => { log += chunk; });
-    await waitFor(() => /Бот @finpilot_test_bot подключён/.test(log), 'запуск сервера и бота');
-    // Link the chat the way the app does: a one-time deep link, then /start in Telegram.
-    const { link } = (await call('POST', '/api/telegram/link')).body;
-    push({ message: { message_id: 1, chat: { id: 111, type: 'private' }, from: { id: 111 }, text: `/start ${link.split('start=')[1]}` } });
-    await waitFor(() => sent.some((entry) => /Чат привязан/.test(entry.text ?? '')), 'привязка чата');
+    await waitFor(() => /ФинПилот · Local/.test(log), 'запуск сервера');
 });
-after(() => {
-    server?.kill();
-    telegram.close();
-});
+after(() => server?.kill());
 
 test('masking hides names, requisites and amounts in free text', () => {
-    assert.equal(hideName('Демо Транс'), 'Де*** Тр***');
-    assert.equal(hideRef('TR-140'), '•••40');
-    assert.equal(hideAccount({ number: 'BY13FINP30121054983909034915' }), 'счёт ••4915');
     const { text } = maskText('Оплати Демо Трансу 18 600 BYN по TR-140 на BY13FINP30121054983909034915', ['Демо Транс']);
     assert.doesNotMatch(text, /Демо|18 600|TR-140|BY13/u);
     assert.equal(maskText('Оплати Демо-Трансу', ['Демо Транс']).text, 'Оплати [КОНТРАГЕНТ]');
+});
+
+test('masking hides personal data before any model, the local one included', () => {
+    const cases = [
+        ['Переведи Иванову Петру Сергеевичу 500 BYN', 'Переведи [ФИО] [СУММА]'],
+        ['Оплати Сидорову А. В. за аренду', 'Оплати [ФИО] за аренду'],
+        ['Директор Васин Анатолий Константинович просил отчёт', 'Директор [ФИО] просил отчёт'],
+        ['Переведи Анне Смирновой 300 BYN', 'Переведи [ФИО] [СУММА]'],
+        ['переведи кате 100 руб', 'переведи [ФИО] [СУММА]'],
+        ['скинь иванову ивану 500 рублей', 'скинь [ФИО] [СУММА]'],
+        ['Переведи Козлову 200 руб', 'Переведи [ФИО] [СУММА]'],
+        ['Переведи Лукашевичу Сергею 10 BYN', 'Переведи [ФИО] [СУММА]'],
+        ['покажи максимум за месяц', 'покажи максимум за месяц'],
+        ['Доставка на Минская ул. 3, кв. 12', 'Доставка на [АДРЕС]'],
+        ['адрес: ул. Лесная 41, офис 5', 'адрес: [АДРЕС]'],
+        ['карта 4255 1900 1234 5678', 'карта [КАРТА]'],
+        ['паспорт MP1234567, личный номер 3010190A001PB1', 'паспорт [ПАСПОРТ], личный номер [ЛИЧНЫЙ НОМЕР]'],
+        ['позвони +375 29 123-45-67 или a.petrov@mail.by', 'позвони [ТЕЛЕФОН] или [EMAIL]'],
+    ];
+    for (const [text, masked] of cases) assert.equal(maskText(text, ['ООО Альфа']).text, masked);
+    // A message split into commands at the dot of "ул." and lower-cased: the street is still masked.
+    const words = personalWords('кому платили на ул. Лесная 41 на прошлой неделе');
+    assert.equal(maskText('лесная 41 на прошлой неделе', [], words).text, '[АДРЕС] на прошлой неделе');
+    // Ordinary questions keep their words: the model still has to understand them.
+    for (const text of ['Хватит ли денег до конца месяца?', 'Платёж перевели?', 'Покажи баланс']) assert.equal(maskText(text, ['ООО Альфа']).text, text);
 });
 
 test('the server root points to the mobile app and plan prices are available through the API', async () => {
@@ -101,51 +89,63 @@ test('the server root points to the mobile app and plan prices are available thr
     assert.deepEqual(body.plans.map(({ price_minor }) => price_minor), [null, 2400, 4200, 6500]);
 });
 
-test('a draft reaches Telegram masked, and a code from the bot pays it only in the app', async () => {
-    const order = await draft('Оплати TR-140');
-    const card = await waitFor(() => sent.find((entry) => entry.reply_markup?.inline_keyboard?.flat().some((button) => button.callback_data === `cd:${order.id}`)), 'карточка платежа');
-    assert.match(card.text, /Де\*\*\* Тр\*\*\*/u);
-    assert.doesNotMatch(card.text, /Демо Транс|TR-140|BY13FINP/u);
+test("the organisers' clients with accounts, their balances and the fixed account numbers", async () => {
+    const { clients } = (await call('GET', '/api/clients')).body;
+    assert.equal(clients.length, 8);
+    assert.equal(clients[0].name, 'ИП Васин Александр Сергеевич');
+    const dashboard = (await call('GET', `/api/dashboard?account=${neftekhim}`)).body;
+    assert.equal(dashboard.company.name, 'ОАО НЕФТЕХИМ');
+    assert.deepEqual(dashboard.accounts.map((account) => account.available_balance_minor), [11845000, 8520700, 4980000, 17850000]);
+    // BY02…130010 had wrong check digits in the files.
+    assert.ok(dashboard.accounts.some((account) => account.number === 'BY67BPSB30121862741144130010'));
+    assert.ok(dashboard.transactions.some((entry) => entry.id === 'txn_doc_20095204' && entry.amount_minor === -1450000));
+});
 
-    press(`cd:${order.id}`);
-    const code = await waitFor(codeFromBot, 'код в Telegram');
-    assert.equal(await status(order.id), 'draft', 'кнопка в Telegram не проводит платёж');
-    assert.equal((await call('POST', `/api/orders/${order.id}/confirm`, { accountId: 'acc_main', method: 'sms', code: '000000' })).status, 403);
-    const paid = await call('POST', `/api/orders/${order.id}/confirm`, { accountId: 'acc_main', method: 'sms', code });
+test('a draft is paid only with the SMS code, and a wrong code is refused', async () => {
+    const order = await draft('Оплати INV-30-301', neftekhim);
+    assert.equal(order.counterparty_name, 'ООО АСТРА');
+    const sms = await call('POST', `/api/orders/${order.id}/sms`, { accountId: neftekhim });
+    const code = sms.body.sms.text.match(/код (\d{6})/u)?.[1];
+    assert.ok(code, 'код пришёл в SMS');
+    assert.equal(await status(order.id, neftekhim), 'draft', 'запрос кода не проводит платёж');
+    assert.equal((await call('POST', `/api/orders/${order.id}/confirm`, { accountId: neftekhim, method: 'sms', code: '000000' })).status, 403);
+    const paid = await call('POST', `/api/orders/${order.id}/confirm`, { accountId: neftekhim, method: 'sms', code });
     assert.equal(paid.status, 200);
     assert.equal(paid.body.status, 'booked');
-    await waitFor(() => sent.some((entry) => entry.method === 'editMessageText' && /Подтверждено в приложении/.test(entry.text)), 'карточка после оплаты');
 });
 
-test('declining in Telegram cancels the draft in the bank', async () => {
-    const order = await draft('Повтори последний платёж Демо Транс');
-    await waitFor(() => sent.some((entry) => entry.reply_markup?.inline_keyboard?.flat().some((button) => button.callback_data === `dc:${order.id}`)), 'карточка платежа');
-    press(`dc:${order.id}`);
-    await waitFor(async () => (await status(order.id)) === 'cancelled', 'отмена в банке');
-    await waitFor(() => sent.some((entry) => entry.method === 'editMessageText' && /Отклонено/.test(entry.text)), 'карточка после отказа');
-});
-
-test('the app picks where the code goes: SMS or Telegram', async () => {
-    const order = await draft('Оплати RENT-11');
-    const sms = await call('POST', `/api/orders/${order.id}/sms`, { accountId: 'acc_main', via: 'sms' });
-    assert.match(sms.body.sms.text, /код \d{6}/u);
-    const before = sent.length;
-    const viaBot = await call('POST', `/api/orders/${order.id}/sms`, { accountId: 'acc_main', via: 'telegram' });
-    assert.equal(viaBot.body.channel, 'telegram');
-    assert.equal(viaBot.body.code, undefined, 'код идёт в Telegram, а не в ответ приложению');
-    await waitFor(() => sent.length > before && codeFromBot(), 'код в Telegram');
+test('a cancelled draft is not sent', async () => {
+    const order = await draft('Повтори последний платёж ООО Эпсилон', petrov);
+    assert.equal(order.amount_minor, 312075);
+    assert.equal((await call('POST', `/api/orders/${order.id}/cancel`, { accountId: petrov })).status, 200);
+    assert.equal(await status(order.id, petrov), 'cancelled');
 });
 
 test('/api/v1 needs its own token and the headers of the specification', async () => {
     const headers = (token) => ({ Authorization: token, 'X-Request-ID': '1' });
-    assert.equal((await call('GET', '/api/v1/clients/2000000101', undefined, headers('Bearer demo'))).status, 200);
-    assert.equal((await call('GET', '/api/v1/clients/2000000101', undefined, headers('Bearer other'))).status, 401);
-    assert.equal((await call('GET', '/api/v1/clients/2000000101', undefined, { Authorization: 'Bearer demo' })).status, 400);
+    assert.equal((await call('GET', '/api/v1/clients/2000000030', undefined, headers('Bearer other'))).status, 401);
+    assert.equal((await call('GET', '/api/v1/clients/2000000030', undefined, { Authorization: 'Bearer demo' })).status, 400);
+});
+
+test("/api/v1 serves the organisers' clients, documents and the fixed counterparty directory", async () => {
+    const headers = { Authorization: 'Bearer demo', 'X-Request-ID': '1' };
+    const client = (await call('GET', '/api/v1/clients/2000000030', undefined, headers)).body;
+    assert.equal(client.name, 'ОАО НЕФТЕХИМ');
+    assert.equal(client.unp, '776504749');
+    // A client without accounts is still a client of the API.
+    assert.deepEqual((await call('GET', '/api/v1/clients/2000000024', undefined, headers)).body.accounts, []);
+    const documents = (await call('GET', '/api/v1/clients/2000000021/documents', undefined, headers)).body;
+    assert.deepEqual(documents.map((document) => document.id).filter((id) => id < 20095300).sort(), [20095198, 20095199, 20095200, 20095201]);
+    const directory = (await call('GET', '/api/v1/clients/2000000030/counterparties', undefined, headers)).body;
+    assert.equal(new Set(directory.map((entry) => entry.counterparty_id)).size, directory.length);
+    assert.equal(directory.find((entry) => entry.counterparty_id === 'CP-008').name, 'ООО Тета');
+    const balance = (await call('GET', `/api/v1/accounts/${client.accounts[0]}/balance`, undefined, headers)).body;
+    assert.equal(balance.clientId, 2000000030);
 });
 
 test('a payment cannot skip the confirmation', async () => {
-    const order = await draft('Оплати RENT-11');
-    const direct = await call('POST', `/bank/v1/payments/${order.id}/execute`, {});
+    const order = await draft('Оплати INV-20-301', vasin);
+    const direct = await call('POST', `/bank/v1/payments/${order.id}/execute?client=2000000020`, {});
     assert.equal(direct.status, 403);
-    assert.equal(await status(order.id), 'draft');
+    assert.equal(await status(order.id, vasin), 'draft');
 });
